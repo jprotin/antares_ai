@@ -357,8 +357,8 @@ class Routes(Base):
                 "ollama/gemma4:e4b",
             ),
             (
-                "litellm-ai-to-boost/olala-mini",
-                {"litellm-ai-to-boost/olala-mini"},
+                "litellm-ai-to-boost/qwen3.5:9b",
+                {"litellm-ai-to-boost/qwen3.5:9b"},
                 None,
             ),
             ("ollama/gemma4:e4b-long", {"ollama/gemma4:e4b-long"}, None),
@@ -383,7 +383,7 @@ class Routes(Base):
                     )
                 else:
                     self.assertIsNone(assistant["message"])
-        self.reglages = self.router.Settings(voice="sohee", model="olala-mini")
+        self.reglages = self.router.Settings(voice="sohee", model="qwen3.5:9b")
         self.disponibles = set()
         message = self.get("/meta")["assistant"]["message"]
         self.assertEqual(message, presidentielle_api.MODELE_REFUSE)
@@ -543,8 +543,6 @@ class Routes(Base):
     def test_extraire_liste_blanche(self):
         appels = self.generation()
         for modele in (
-            "olala-mini",
-            "litellm-ai-to-boost/olala-mini",
             "claude:sonnet",
             "ollama/gemma4:e4b-long",
             "local-gemma",

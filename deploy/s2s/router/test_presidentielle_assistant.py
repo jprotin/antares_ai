@@ -482,8 +482,6 @@ class Assistant(RouteBase):
     def test_modele_hors_liste_refuse_sans_repli(self):
         for modele in (
             "claude:sonnet",
-            "olala-mini",
-            "litellm-ai-to-boost/olala-mini",
             "ollama/gemma4:e4b-long",
             "local-gemma",
         ):

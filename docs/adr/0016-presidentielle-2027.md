@@ -55,8 +55,8 @@ Nous proposons l'**option 2**, avec huit règles.
    propriétaire le relit, le vérifie, puis le publie. L'affichage, le quiz et
    l'assistant ne lisent que les fiches publiées.
 3. **Liste blanche de modèles.** L'assistant et l'extraction n'utilisent que
-   `gemma4:e4b`, par Ollama ou LiteLLM, inscrit dans `base.yaml`. Claude, Olala ou un
-   modèle distant sont refusés, sans repli. La recherche web est coupée.
+   `gemma4:e4b`, par Ollama ou LiteLLM, inscrit dans `base.yaml`. Claude ou un modèle
+   distant sont refusés, sans repli. La recherche web est coupée.
 4. **Citations seules.** Le modèle ne renvoie que des identifiants de passages. Le code
    relit chaque passage dans la fiche publiée et l'affiche en entier, avec sa source.
    Aucun mot du modèle n'est affiché. Questions de vote, de classement ou de sondage :

@@ -303,8 +303,6 @@ class ListeBlanche(unittest.TestCase):
             "gemma4:e4b-long",
             "local-gemma",
             "litellm-ai-to-boost/local-gemma",
-            "olala-mini",
-            "litellm-ai-to-boost/olala-mini",
             "claude:sonnet",
             "claude/opus",
             "OLLAMA/GEMMA4:E4B",
