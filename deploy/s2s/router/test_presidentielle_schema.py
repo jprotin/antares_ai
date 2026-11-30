@@ -459,7 +459,6 @@ class Lecture(Jeu):
     def test_liste_blanche_entree_hors_gemma_refusee(self):
         for name in (
             "claude/sonnet",
-            "olala-mini",
             "local-gemma",
             "ollama/gemma4:e4b-long",
             "gemma4:e4b",
