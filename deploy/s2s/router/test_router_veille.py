@@ -1181,7 +1181,9 @@ class ManualRun(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
         self.addCleanup(router.last_turn.update, {"at": router.last_turn["at"]})
+        self.addCleanup(router.last_voice.update, {"at": router.last_voice["at"]})
         router.last_turn["at"] = 0.0
+        router.last_voice["at"] = 0.0
 
     def mark(self, request_id: int, status: str) -> None:
         conn = sqlite3.connect(DB3)
@@ -1212,11 +1214,22 @@ class ManualRun(unittest.TestCase):
         self.assertIn("min", late.json()["detail"])
 
     def test_appel_en_cours_409(self):
-        router.last_turn["at"] = __import__("time").time()
+        router.last_voice["at"] = __import__("time").time()
         response = self.client.post("/api/veille/run")
         self.assertEqual(response.status_code, 409)
         self.assertIn("Appel", response.json()["detail"])
         self.assertEqual(self.client.get("/api/veille/run").json()["state"], "idle")
+
+    def test_conversation_ecrite_ne_bloque_pas(self):
+        router.last_turn["at"] = __import__("time").time()
+        response = self.client.post("/api/veille/run")
+        self.assertEqual(response.status_code, 202)
+
+    def test_dernier_tour_vocal_expose(self):
+        router.last_turn["at"] = 100.0
+        router.last_voice["at"] = 42.0
+        body = self.client.get("/api/turn/last").json()
+        self.assertEqual((body["at"], body["voice_at"]), (100.0, 42.0))
 
     def test_etats_calcules(self):
         votes = veille_votes.VotesDB(VOTES)

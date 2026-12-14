@@ -549,9 +549,10 @@ La surveillance des pages des candidats à la présidentielle (`presidentielle_w
   voix), ou son repli s'il s'agit de Claude (refusé ici). Fixer un autre modèle dans
   `tasks.yaml` peut faire **recharger Ollama** (latence et mémoire graphique pendant un
   appel) : à éviter sur 12 Go. Le contexte (`num_ctx`) n'est jamais forcé.
-- **Appel en cours** : si un tour de conversation date de moins de 2 minutes, la veille
-  attend par tranches d'une minute, 15 minutes au plus. Limite connue : un long silence
-  pendant un appel n'est pas vu, et une conversation écrite récente reporte aussi la veille.
+- **Appel en cours** : si un tour vocal date de moins de 2 minutes, la veille attend par
+  tranches d'une minute, 15 minutes au plus, et le passage manuel est refusé. Une
+  conversation écrite ne compte pas. Limite connue : un long silence pendant un appel
+  n'est pas vu.
 - **Créneau manqué** (service arrêté, poste en veille plus de 15 minutes) : noté
   « manqué » dans la fenêtre, jamais rattrapé.
 - **Réseau** : le service sort vers Internet (flux, Open-Meteo) par `antares-search` et

@@ -728,7 +728,8 @@ async def rag_remove_project(project: str) -> Response:
 
 @app.get("/api/turn/last")
 async def turn_last() -> dict:
-    return last_turn
+    # voice_at : dernier tour vocal seulement (appel en cours), lu par antares-tasks
+    return {**last_turn, "voice_at": last_voice["at"]}
 
 
 def veille_votes_db() -> veille_votes.VotesDB:
@@ -854,7 +855,8 @@ def veille_run_request(request: Request) -> dict:
     votes = veille_votes_db()
     now = datetime.now(timezone.utc)
     idle = veille_prompt.load_settings(TASKS_CONFIG).call.idle_seconds
-    at = float(last_turn.get("at") or 0.0)
+    # Appel vocal seulement : une conversation écrite ne bloque pas la veille
+    at = float(last_voice.get("at") or 0.0)
     try:
         veille_runs.check(
             veille_runs.status(VEILLE_DB, votes, now),
@@ -1346,7 +1348,8 @@ last_turn: dict = {
 
 
 # Heure du dernier tour vocal (relais /v1/chat/completions : voix, Répétition, journal) ;
-# un tour écrit (/api/chat) ne la pose pas. Lue par la présidentielle (appel en cours).
+# un tour écrit (/api/chat) ne la pose pas. Lue par la présidentielle et la veille (appel
+# en cours).
 last_voice: dict = {"at": 0.0}
 
 

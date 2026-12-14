@@ -255,8 +255,8 @@ limits:
   feed_timeout_s: 10
   feed_max_bytes: 2000000
 
-# Report pendant un appel vocal : un tour de conversation de moins de `idle_seconds`
-# signale un appel actif ; la veille attend par tranches de `wait_step_s`, au plus
+# Report pendant un appel vocal : un tour vocal de moins de `idle_seconds` signale un
+# appel actif (une conversation écrite ne compte pas) ; la veille attend par tranches de `wait_step_s`, au plus
 # `max_wait_min` minutes, puis s'exécute quand même
 call:
   idle_seconds: 120

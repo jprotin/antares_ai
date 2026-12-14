@@ -1,10 +1,9 @@
-"""Report pendant un appel vocal : le routeur expose l'heure du dernier tour de
-conversation (`GET /api/turn/last`, champ `at`, 0.0 après un redémarrage). Un tour de moins
-de `idle_seconds` signale un appel actif : la veille attend par tranches de `wait_step_s`,
-`max_wait_min` au plus, puis s'exécute quand même.
+"""Report pendant un appel vocal : le routeur expose l'heure du dernier tour vocal
+(`GET /api/turn/last`, champ `voice_at`, 0.0 après un redémarrage ; un tour écrit ne la pose
+pas). Un tour vocal de moins de `idle_seconds` signale un appel actif : la veille attend par
+tranches de `wait_step_s`, `max_wait_min` au plus, puis s'exécute quand même.
 
-Limites connues : un long silence pendant un appel n'est pas vu ; un tour écrit récent
-(conversation écrite) reporte aussi la veille.
+Limite connue : un long silence pendant un appel n'est pas vu.
 """
 
 import logging
@@ -21,11 +20,11 @@ Sleep = Callable[[float], Awaitable[None]]
 
 
 async def read_last_turn(client: httpx.AsyncClient, router_url: str) -> float | None:
-    """Horodatage du dernier tour, ou None si le routeur ne répond pas."""
+    """Horodatage du dernier tour vocal, ou None si le routeur ne répond pas."""
     try:
         response = await client.get(f"{router_url}/api/turn/last", timeout=3)
         response.raise_for_status()
-        return float(response.json().get("at") or 0.0)
+        return float(response.json().get("voice_at") or 0.0)
     except (httpx.HTTPError, ValueError, TypeError, AttributeError) as exc:
         logger.info("Routeur injoignable (%s) : aucun appel supposé en cours", exc)
         return None

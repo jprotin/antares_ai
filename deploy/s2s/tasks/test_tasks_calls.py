@@ -83,9 +83,15 @@ class ReadLastTurn(unittest.TestCase):
 
         return asyncio.run(go())
 
-    def test_champ_at(self):
-        self.assertEqual(self.read(httpx.Response(200, json={"at": 12.5})), 12.5)
-        self.assertEqual(self.read(httpx.Response(200, json={"at": 0.0})), 0.0)
+    def test_champ_voice_at(self):
+        self.assertEqual(self.read(httpx.Response(200, json={"voice_at": 12.5})), 12.5)
+        self.assertEqual(self.read(httpx.Response(200, json={"voice_at": 0.0})), 0.0)
+
+    def test_tour_ecrit_ignore(self):
+        # `at` (tour écrit ou vocal) ne signale pas un appel : seul `voice_at` compte
+        body = {"at": 99.0, "voice_at": 0.0}
+        self.assertEqual(self.read(httpx.Response(200, json=body)), 0.0)
+        self.assertEqual(self.read(httpx.Response(200, json={"at": 99.0})), 0.0)
 
     def test_injoignable(self):
         self.assertIsNone(self.read(httpx.ConnectTimeout("délai")))
