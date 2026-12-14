@@ -94,6 +94,9 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
 ### Corrigé
 
+- Veille : une conversation écrite était prise pour un appel vocal ; le passage manuel
+  était refusé (« Appel vocal en cours ») et le passage programmé reporté jusqu'à 15 min.
+  Seuls les tours vocaux comptent désormais (`voice_at` de `/api/turn/last`).
 - Veille avec un petit modèle (Luciole) : le passage échouait (« réponse du modèle
   illisible ») parce que le modèle recopiait le schéma JSON du prompt. Le prompt montre
   désormais un exemple de réponse ; le schéma des idées est imposé à la génération
