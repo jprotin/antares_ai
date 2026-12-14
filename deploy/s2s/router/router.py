@@ -275,7 +275,9 @@ async def fallback_model(settings: Settings) -> str:
     candidates = [
         m
         for m in await chat_models()
-        if m["available"] and not claude.is_claude(m["name"])
+        if m["available"]
+        and not claude.is_claude(m["name"])
+        and not providers.serves_claude(m["name"])
     ]
     names = [m["name"] for m in candidates]
     if settings.fallback in names:
@@ -286,7 +288,8 @@ async def fallback_model(settings: Settings) -> str:
 
 async def usable_model(model: str, settings: Settings, local_only: bool = False) -> str:
     """`model` s'il est disponible (et non Claude si `local_only`), sinon le repli."""
-    if model and not (local_only and claude.is_claude(model)):
+    claude_model = claude.is_claude(model) or providers.serves_claude(model)
+    if model and not (local_only and claude_model):
         if await model_available(model):
             return model
     fallback = await fallback_model(settings)
@@ -309,7 +312,12 @@ async def chat_models(force: bool = False) -> list[dict]:
         {**m, "observed": observed.get(m["name"])}
         for m in await providers.list_models(external_allowed(), force)
     ]
-    for model in await claude.available_models():
+    bridged = await claude.available_models()
+    if bridged:
+        # Service Claude actif : les modèles Claude d'un fournisseur (proxy LiteLLM du
+        # même pont) feraient doublon dans la liste
+        models = [m for m in models if not providers.serves_claude(m["model"])]
+    for model in bridged:
         models.append(
             {
                 **model,

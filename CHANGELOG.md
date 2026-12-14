@@ -78,5 +78,10 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
   désormais un exemple de réponse ; le schéma des idées est imposé à la génération
   quand le fournisseur le permet (repli en simple JSON sinon) ; une réponse rejetée est
   gardée au journal ; débris de JSON retirés des phrases.
+- Liste des modèles : les modèles Claude d'un fournisseur LiteLLM (proxy du pont
+  Claude) n'apparaissent plus en double quand le service Claude est actif, ne sont
+  jamais « locaux » (indisponibles pendant un partage, jamais choisis comme repli ni
+  pour un usage local seulement) ; les modèles qui ne conversent pas (embeddings comme
+  `bge-m3`) sont écartés d'après le `mode` de LiteLLM, ou au nom à défaut.
 - Flash du thème clair au chargement ; contextes WebGL non libérés au changement
   d'avatar ; erreurs d'API non affichées dans les fenêtres de gestion.
