@@ -254,6 +254,10 @@ export class CallEngine {
           append: true,
           who: this.assistantName(),
         });
+        // Mis en forme comme l'écrit : un modèle peut écrire du Markdown (titres,
+        // gras, tableaux) même quand la réponse est dite
+        if (!this.state.lines.find((line) => line.id === itemId)?.rich)
+          this.state.patchLine(itemId, { rich: true });
         call.lastAssistantLine = itemId;
         break;
       case "response.output_audio_transcript.done": {
@@ -263,6 +267,7 @@ export class CallEngine {
           final: true,
           who: this.assistantName(),
         });
+        this.state.patchLine(itemId, { rich: true });
         call.lastAssistantLine = itemId;
         this.state.remember("assistant", transcript);
         if (call.latency)
@@ -271,7 +276,11 @@ export class CallEngine {
             `réponse en ${call.latency.toFixed(1)} s`,
           );
         call.latency = null;
-        void this.annotateSources(itemId, call.speechStoppedEpoch - 2000);
+        void this.annotateSources(
+          itemId,
+          call.speechStoppedEpoch - 2000,
+          false,
+        );
         break;
       }
       case "response.done":
@@ -302,7 +311,8 @@ export class CallEngine {
   }
 
   // Agent et projets du RAG utilisés pour cette réponse (préparés après la fin de parole)
-  async annotateSources(lineId: string, since: number) {
+  // `written` : réponse écrite hors appel, seule à recevoir la liste des références
+  async annotateSources(lineId: string, since: number, written = true) {
     try {
       const turn = await lastTurn(since);
       if (!turn) return;
@@ -324,7 +334,7 @@ export class CallEngine {
       if (turn.skipped?.length)
         annotate(lineId, `non lu : ${turn.skipped.join(", ")}`);
       const line = this.state.lines.find((l) => l.id === lineId);
-      if (turn.sources.length && line?.rich)
+      if (written && turn.sources.length && line?.rich)
         patchLine(lineId, {
           refs: turn.sources.map((source) => source.replace("/", " · ")),
         });

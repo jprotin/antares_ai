@@ -147,6 +147,40 @@ test.describe("appel, demi-duplex et écrit pendant l'appel @mock @appel @lot3",
     await ui.hangUp();
   });
 
+  test("EC-4d : réponse d'appel en Markdown mise en forme", async ({
+    page,
+    ui,
+  }) => {
+    const realtime = await new RealtimeMock(page).install();
+    await ui.goto();
+    await ui.startCall();
+    await realtime.connectedSocket();
+    await expect.poll(() => ui.callState()).toBe("listening");
+    await ui.sendText("Compare Paris et Lyon");
+    await expect.poll(() => count(realtime, "response.create")).toBe(1);
+    const answer =
+      "## Comparaison\n\n**Paris** est plus grand.\n\n" +
+      "| Ville | Habitants |\n|---|---|\n| Paris | 2,1 M |\n| Lyon | 0,5 M |";
+    realtime.send({ type: "response.created", response: { id: "r2" } });
+    realtime.send({
+      type: "response.output_audio_transcript.delta",
+      item_id: "a2",
+      delta: answer,
+    });
+    realtime.send({
+      type: "response.output_audio_transcript.done",
+      item_id: "a2",
+      transcript: answer,
+    });
+    const line = page.locator('[data-item="a2"]');
+    await expect(line).toHaveClass(/line--rich/);
+    await expect(line.locator("h2")).toHaveText("Comparaison");
+    await expect(line.locator("strong")).toHaveText("Paris");
+    await expect(line.locator("table td")).toHaveCount(4);
+    await expect(line).not.toContainText("**");
+    await ui.hangUp();
+  });
+
   test("EC-4c : ajout au contexte pendant l'appel, sans relance", async ({
     page,
     ui,
