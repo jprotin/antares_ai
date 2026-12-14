@@ -6,6 +6,11 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
 ### Ajouté
 
+- Voix à la demande (ADR 0018) : Réglages → Voix coupe le moteur vocal pour libérer
+  environ 6 Go de mémoire vive et 6 Go de mémoire graphique, et le relance ; appel
+  désactivé tant que la voix est coupée, écrit toujours disponible. Le routeur écrit
+  l'état voulu dans `state/voice`, un service systemd de l'hôte l'applique
+  (`sudo ./voix-service.sh install`) : aucun conteneur n'accède à Docker.
 - Schémas des réponses (ADR 0017) : quand la question demande un schéma, le modèle le
   décrit en JSON (bloc ```schema : étapes, décisions, données, acteurs, systèmes,
   groupes) et l'interface le dessine avec Cytoscape.js 3.33.1 et la disposition ELK,

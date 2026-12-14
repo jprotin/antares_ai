@@ -21,6 +21,7 @@ import { useAppStore } from "@/state/hooks";
 import { store } from "@/state/store";
 import type { Settings, Voice } from "@/types/api";
 
+import { VoicePowerGroup } from "./VoicePowerGroup";
 import "./settings.css";
 
 const AVATARS: { kind: AvatarKind; title: string; detail: string }[] = [
@@ -285,6 +286,8 @@ export function SettingsDialog() {
           Antares.
         </p>
       </fieldset>
+
+      <VoicePowerGroup />
 
       <fieldset className="settings__group">
         <legend>Modèle de langage</legend>

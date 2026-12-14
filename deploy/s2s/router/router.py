@@ -105,6 +105,7 @@ import veille_journal
 import veille_sources
 import veille_votes
 import visuals
+import voice_switch
 import voicecode
 import voices
 import web
@@ -345,7 +346,33 @@ async def healthz() -> dict:
 
 @app.get("/api/net")
 async def net_state() -> dict:
-    return {**web.state, "sharing": sharing()}
+    voice = await voice_switch.state()
+    return {**web.state, "sharing": sharing(), "voice": voice["state"]}
+
+
+# Voix à la demande (ADR 0018) : état voulu écrit ici, appliqué par un service de l'hôte
+@app.get("/api/voice")
+async def voice_state() -> dict:
+    return await voice_switch.state()
+
+
+class VoiceBody(BaseModel):
+    on: bool
+
+
+@app.put("/api/voice")
+async def voice_set(body: VoiceBody, request: Request) -> dict:
+    refuse_guest_write(request)
+    if not body.on:
+        idle = veille_prompt.load_settings(TASKS_CONFIG).call.idle_seconds
+        at = float(last_voice.get("at") or 0.0)
+        if at and time.time() - at < idle:
+            raise HTTPException(
+                409, "Appel vocal en cours : raccrochez avant de couper la voix"
+            )
+    voice_switch.set_wanted("on" if body.on else "off")
+    logger.info("Voix %s demandée", "relance" if body.on else "coupure")
+    return await voice_switch.state()
 
 
 class TagsRequest(BaseModel):

@@ -44,6 +44,7 @@ import {
 } from "@/features/veille";
 import { getJson } from "@/lib/api";
 import { modelLabel } from "@/lib/labels";
+import { callButtonLabel } from "@/lib/voicePower";
 import { useAppStore } from "@/state/hooks";
 import { currentVoice } from "@/state/slices/profile";
 import type {
@@ -161,6 +162,8 @@ function AssistantCard() {
   const callState = useAppStore((state) => state.callState);
   const status = useAppStore((state) => state.status);
   const idle = callState === "idle" || callState === "connecting";
+  // Voix coupée ou en démarrage : bouton désactivé hors appel (ADR 0018)
+  const voiceOff = callButtonLabel(net);
   return (
     <Card data-testid="home-assistant">
       <CardHeader>
@@ -182,11 +185,11 @@ function AssistantCard() {
       <CardFooter className="flex flex-wrap gap-2">
         <Button
           variant={idle ? "default" : "destructive"}
-          disabled={callState === "connecting"}
+          disabled={callState === "connecting" || (idle && voiceOff !== null)}
           onClick={() => engine.toggle()}
         >
           {idle ? <Mic /> : <PhoneOff />}
-          {idle ? "Appeler" : "Raccrocher"}
+          {idle ? (voiceOff ?? "Appeler") : "Raccrocher"}
         </Button>
         <Button variant="outline" asChild>
           <a href={hrefOf("conversation")}>Conversation</a>

@@ -147,11 +147,15 @@ main() {
     die "construction impossible (registre npm ou Docker Hub injoignable ?) : relancer ./install.sh une fois en ligne"
   warmup_models
   warmup_rag
+  # Dossier de la voix à la demande (ADR 0018) : créé ici, sinon Docker le crée en root
+  mkdir -p "${SCRIPT_DIR}/state"
   log "Démarrage hors ligne"
   docker compose up -d --remove-orphans
   wait_healthy antares-s2s
   "${SCRIPT_DIR}/check-local.sh"
   log "Prêt : ouvrir http://127.0.0.1:8765"
+  systemctl is-active --quiet antares-voix.path 2>/dev/null ||
+    log "Pour couper la voix depuis les Réglages : sudo ./voix-service.sh install (une fois)"
 }
 
 main "$@"

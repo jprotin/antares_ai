@@ -241,6 +241,27 @@ phrase suivante, même en cours d'appel, et persisté par le routeur LLM.
   de `voices/perso/` que les aperçus (`voices/perso/apercu/*.wav`) : le moteur lit les
   extraits sur le disque.
 
+### Couper la voix (travailler à l'écrit)
+
+Réglages → **Voix** → « Couper la voix » arrête le moteur vocal (`antares-s2s`) et rend
+environ 6 Go de mémoire vive et 6 Go de mémoire graphique ; la conversation écrite, la
+veille, le RAG et la Présidentielle restent disponibles, le bouton Appeler est désactivé.
+« Relancer la voix » le redémarre (environ une minute, chargement des modèles). Refusé
+pendant un appel et pour un invité du partage (ADR 0018).
+
+Le routeur n'a pas accès à Docker : il écrit l'état voulu (`on` ou `off`) dans
+`state/voice`, et un service systemd de l'hôte l'applique. À installer une fois :
+
+```bash
+sudo ./voix-service.sh install   # service antares-voix (path + oneshot, aussi au démarrage)
+./voix-service.sh off | on       # même chose depuis le terminal
+./voix-service.sh status         # voulu, appliqué, moteur, service
+sudo ./voix-service.sh uninstall
+```
+
+Sans le service, les Réglages le signalent et la voix ne se coupe pas. Attention :
+`docker compose up -d` (sans `--no-deps`) relance la voix même coupée.
+
 ### Connexions : fournisseurs de modèles
 
 Réglages → **Connexions (Ollama, LiteLLM, API…)** : ajouter, tester, modifier ou retirer

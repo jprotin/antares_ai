@@ -5,6 +5,7 @@
 import { failureReason, httpError, WRITE_HEADERS } from "@/lib/api";
 import { base64FromPcm, floatFromBase64Pcm } from "@/lib/pcm";
 import { instructionsFor, writtenInstructionsFor } from "@/lib/persona";
+import { callBlocked } from "@/lib/voicePower";
 import { readChatStream } from "@/lib/sse";
 import { fencedCode, lastTurn } from "@/lib/turn";
 import { watchSearch } from "@/engines/net/netMonitor";
@@ -373,6 +374,13 @@ export class CallEngine {
     onOpen,
   }: { replay?: boolean; onOpen?: () => void } = {}) {
     if (this.call || this.starting) return;
+    // Voix coupée ou en démarrage (ADR 0018) : pas d'appel, l'écrit reste disponible
+    const blocked = callBlocked(this.state.net);
+    if (blocked) {
+      this.state.systemLine(blocked, true);
+      this.state.setStatus(blocked);
+      return;
+    }
     this.starting = true;
     this.setState("connecting");
     // Hors du try : arrêtés si le démarrage échoue après l'ouverture du micro
