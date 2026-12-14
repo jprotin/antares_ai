@@ -6,6 +6,12 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
 ### Ajouté
 
+- Schémas des réponses (ADR 0017) : quand la question demande un schéma, le modèle le
+  décrit en JSON (bloc ```schema : étapes, décisions, données, acteurs, systèmes,
+  groupes) et l'interface le dessine avec Cytoscape.js 3.33.1 et la disposition ELK,
+  aux couleurs du thème ; plein écran avec zoom, export PNG, données à la demande ;
+  JSON réparé sans modèle quand c'est sûr, sinon montré tel quel. Bibliothèques
+  chargées seulement à l'affichage d'un schéma ; CSP inchangée.
 - Présidentielle 2027 (ADR 0016) : page à quatre sous-pages (Candidats, Assistant, Quiz,
   Méthode) ; fiches relues et publiées dans un dépôt de données séparé
   (`PRESIDENTIELLE_DATA`, jeu fictif par défaut) par l'outil `presidentielle.sh` ;

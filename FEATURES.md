@@ -15,7 +15,9 @@ fin de feature, sous 4 000 caractères.
 ## Écrit et documents
 
 - Conversation écrite pendant ou hors appel, même agent et même documentation.
-- Documents joints (PDF, texte) lus en entier ; réponses en markdown, schémas Mermaid.
+- Documents joints (PDF, texte) lus en entier ; réponses en markdown.
+- Schémas demandés dessinés par Cytoscape (étapes, décisions, groupes), plein écran,
+  export PNG, à l'écrit comme à l'oral (ADR 0017).
 
 ## Connaissances
 

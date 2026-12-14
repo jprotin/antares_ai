@@ -13,7 +13,8 @@
     "allowImportingTsExtensions": true,
     "resolveJsonModule": true,
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "cytoscape-elk": ["./src/types/cytoscape-elk"]
     },
     "jsx": "react-jsx",
     "verbatimModuleSyntax": true
