@@ -1,0 +1,148 @@
+---
+# Position de chaque candidat par proposition (pour ou contre), justifiée par une mesure
+# publiée de sa fiche, du thème de la proposition ; absence de ligne : position inconnue
+positions:
+  - proposition: economie-001
+    candidat: aline-fictiva
+    position: pour
+    mesure: eco-impot
+  - proposition: economie-001
+    candidat: bruno-demonstra
+    position: pour
+    mesure: eco-impot
+  - proposition: economie-001
+    candidat: carla-exemplia
+    position: contre
+    mesure: eco-bareme
+  - proposition: economie-002
+    candidat: aline-fictiva
+    position: contre
+    mesure: eco-dette
+  - proposition: economie-003
+    candidat: aline-fictiva
+    position: pour
+    mesure: eco-impot
+  - proposition: economie-003
+    candidat: bruno-demonstra
+    position: pour
+    mesure: eco-impot
+  - proposition: economie-003
+    candidat: carla-exemplia
+    position: contre
+    mesure: eco-bareme
+  - proposition: economie-004
+    candidat: gaston-fictorin
+    position: pour
+    mesure: eco-tva
+  - proposition: economie-004
+    candidat: bruno-demonstra
+    position: pour
+    mesure: eco-impot
+  - proposition: economie-004
+    candidat: carla-exemplia
+    position: contre
+    mesure: eco-bareme
+  - proposition: travail-001
+    candidat: bruno-demonstra
+    position: pour
+    mesure: travail-retraite
+  - proposition: sante-001
+    candidat: aline-fictiva
+    position: pour
+    mesure: sante-installation
+  - proposition: sante-001
+    candidat: bruno-demonstra
+    position: contre
+    mesure: sante-aides
+  - proposition: sante-001
+    candidat: carla-exemplia
+    position: pour
+    mesure: sante-centres
+  - proposition: sante-002
+    candidat: aline-fictiva
+    position: pour
+    mesure: sante-installation
+  - proposition: sante-002
+    candidat: bruno-demonstra
+    position: contre
+    mesure: sante-aides
+  - proposition: sante-002
+    candidat: carla-exemplia
+    position: pour
+    mesure: sante-centres
+  - proposition: sante-003
+    candidat: aline-fictiva
+    position: pour
+    mesure: sante-installation
+  - proposition: sante-003
+    candidat: bruno-demonstra
+    position: contre
+    mesure: sante-aides
+  - proposition: sante-003
+    candidat: carla-exemplia
+    position: pour
+    mesure: sante-centres
+  - proposition: sante-004
+    candidat: aline-fictiva
+    position: contre
+    mesure: sante-installation
+  - proposition: sante-004
+    candidat: bruno-demonstra
+    position: pour
+    mesure: sante-aides
+  - proposition: sante-004
+    candidat: carla-exemplia
+    position: contre
+    mesure: sante-centres
+  - proposition: education-001
+    candidat: aline-fictiva
+    position: pour
+    mesure: educ-classes
+  - proposition: education-002
+    candidat: aline-fictiva
+    position: contre
+    mesure: educ-classes
+  - proposition: ecologie-001
+    candidat: aline-fictiva
+    position: pour
+    mesure: ecolo-nucleaire
+  - proposition: ecologie-001
+    candidat: bruno-demonstra
+    position: contre
+    mesure: ecolo-nucleaire
+  - proposition: ecologie-002
+    candidat: aline-fictiva
+    position: contre
+    mesure: ecolo-nucleaire
+  - proposition: ecologie-002
+    candidat: bruno-demonstra
+    position: pour
+    mesure: ecolo-nucleaire
+  - proposition: ecologie-003
+    candidat: gaston-fictorin
+    position: pour
+    mesure: ecolo-train
+  - proposition: immigration-001
+    candidat: carla-exemplia
+    position: pour
+    mesure: immigration-titres
+  - proposition: securite-001
+    candidat: aline-fictiva
+    position: pour
+    mesure: securite-police
+  - proposition: logement-001
+    candidat: bruno-demonstra
+    position: pour
+    mesure: logement-construction
+  - proposition: institutions-001
+    candidat: carla-exemplia
+    position: pour
+    mesure: institutions-referendum
+  - proposition: europe-001
+    candidat: aline-fictiva
+    position: pour
+    mesure: europe-defense
+  - proposition: europe-002
+    candidat: aline-fictiva
+    position: contre
+    mesure: europe-defense

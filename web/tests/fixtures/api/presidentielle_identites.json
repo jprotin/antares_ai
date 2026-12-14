@@ -1264,13 +1264,13 @@
   },
   "presidentielle/quiz": {
     "disponible": false,
-    "message": "La grille du quiz n'est pas encore publiée.",
+    "message": "La banque du quiz n'est pas encore publiée.",
     "jeu": "demonstration",
     "liste": "declares",
     "phase": "declares",
     "qualifies": [],
     "version": "6fcdc3edd786",
-    "grille_version": null,
+    "banque_version": null,
     "axes_statut": null,
     "barres_visibles": false,
     "gel": null,
@@ -1302,8 +1302,9 @@
       "candidat-26",
       "candidat-27"
     ],
-    "themes": [],
-    "rattachements": []
+    "regle_tirable": "deux-pour-un-contre",
+    "axes": [],
+    "propositions": []
   },
   "presidentielle/evolution/candidat-01": {
     "candidat": "candidat-01",

@@ -1,7 +1,8 @@
 # 0016 — Présidentielle 2027 : fiches relues dans un dépôt séparé, assistant fait de citations, quiz dans le navigateur
 
 - **Status** : proposée (en attente de l'acceptation par l'utilisateur)
-- **Date** : 2026-11-23
+- **Date** : 2026-11-23 (quiz dynamique : 2026-11-24 ; positions par une mesure d'un
+  autre thème : 2026-11-24)
 - **Auteur(s)** : jprotin
 - **Tags** : architecture, données, RAG, neutralité, données personnelles
 
@@ -10,7 +11,8 @@
 > Nous retenons des **fiches structurées, relues puis publiées dans un dépôt git séparé**
 > d'antares_ai. L'assistant ne montre **que des citations relues**, choisies par un seul
 > modèle local inscrit sur une liste blanche, et il **attend la fin d'un appel vocal**.
-> Le quiz est calculé dans le navigateur. Entre les deux tours, tout se réduit aux deux
+> Le quiz est **tiré au sort dans une banque de propositions** et calculé dans le
+> navigateur. Entre les deux tours, tout se réduit aux deux
 > qualifiés ; après le 2 mai 2027, la base est figée. Chaque fiche garde la trace de ses
 > versions et de celles des programmes, comparées mot pour mot. Décision à accepter par
 > l'utilisateur.
@@ -20,7 +22,7 @@
 Antares sait déjà chercher dans des documents (RAG, ADR 0002 et 0010) et citer ses
 sources. Déposer les programmes dans un projet RAG suffirait pour poser des questions.
 Cela ne donnerait ni un gabarit identique pour chaque candidat, ni la position de chaque
-candidat sur chaque question du quiz.
+candidat sur chaque proposition du quiz.
 
 La neutralité impose des citations datées, classées par niveau de source (officiel
 État, document du candidat, vote réel) et relues. Le risque le plus grave est
@@ -44,7 +46,7 @@ temps un appel vocal et une génération longue.
 
 ## Décision
 
-Nous proposons l'**option 2**, avec huit règles.
+Nous proposons l'**option 2**, avec neuf règles.
 
 1. **Dépôt de données séparé.** Les vraies fiches vivent dans un dépôt git à part
    (`PRESIDENTIELLE_DATA`), monté en lecture seule dans le routeur. antares_ai ne
@@ -63,8 +65,8 @@ Nous proposons l'**option 2**, avec huit règles.
    refus fixe, sans modèle.
 5. **Mise en attente pendant un appel.** Pendant un appel vocal, l'assistant et
    l'extraction répondent « attente » ; la question est reposée après l'appel.
-6. **Quiz dans le navigateur.** La règle de calcul publiée sur la page Méthode tourne
-   dans le navigateur. Les réponses restent dans le stockage local, effaçables. Rien
+6. **Quiz dans le navigateur.** Le tirage et la règle de calcul publiée sur la page
+   Méthode tournent dans le navigateur. Les réponses restent dans le stockage local, effaçables. Rien
    n'est envoyé au routeur. Le rapport utilise le composant Progress de shadcn : aucune
    bibliothèque de graphiques, CSP inchangée.
 7. **Évolution en texte brut.** L'outil fige chaque version publiée d'une fiche dans
@@ -90,16 +92,55 @@ Nous proposons l'**option 2**, avec huit règles.
    solidarités »), qui ne servent qu'aux fiches, à l'assistant, à l'index et à l'onglet
    « Évolution ». Sans eux, les mesures de ces domaines, présentes dans les programmes,
    n'auraient pas de place ou seraient rangées dans un thème voisin. Ils restent hors
-   de la grille (aucune question, aucun axe, aucune place dans le rapport) : la grille
-   garde ses 10 thèmes de poids égal, et un thème peu abordé par certains candidats ne
-   pèse pas sur la proximité. Une grille qui en contient un est refusée ; une mesure de
-   ces thèmes ne peut être rattachée à aucune question.
+   de la banque du quiz (aucune proposition, aucun axe, aucune place dans le rapport) :
+   le quiz garde ses 10 thèmes de poids égal, et un thème peu abordé par certains
+   candidats ne pèse pas sur la proximité. Une banque qui en contient un est refusée ;
+   une mesure de ces thèmes peut en revanche justifier une position (règle 9).
+9. **Quiz dynamique, difficile à deviner** (2026-11-24, remplace la grille fixe de 20
+   questions à options, à la demande de l'utilisateur). Le quiz est une **banque de
+   propositions** générales (`quiz/banque.yaml`, 100 à 150 visées, un axe par thème),
+   approuvées ou non sur une échelle d'accord (+2, +1, −1, −2, « sans avis » exclu).
+   Chaque candidat est « pour » ou « contre » une proposition par une mesure publiée de
+   sa fiche (`quiz/positions.yaml`), **de n'importe quel thème** (hors quiz compris,
+   décision de l'utilisateur du 2026-11-24), à condition que la citation soit
+   **explicite sur le sujet de la proposition** : par exemple, la défense de la « zéro
+   artificialisation nette », mesure classée en écologie, justifie un « contre » sur une
+   proposition logement qui veut assouplir les règles de construction. Le code contrôle
+   seulement que la mesure est publiée dans la fiche du candidat ; le lien explicite
+   avec le sujet est une relecture humaine (« contre » : la mesure dit explicitement
+   l'inverse ; dans le doute, aucune position). À chaque nouveau tirage, le navigateur tire
+   40 propositions, **4 par thème** (un seul parcours, décision de l'utilisateur du
+   2026-11-25 : pas de mode rapide ni à la carte), présentées thème par thème, ordre des
+   thèmes et des propositions tiré au sort (`crypto.getRandomValues`) ; un thème qui en
+   manque est complété dans les autres. Chaque proposition peut porter une
+   `explication` (une ou deux phrases) et des `exemples` toujours en paire (effet attendu
+   par ses partisans, objection de ses opposants), affichés sous elle ; mêmes contrôles
+   que le texte (aucun nom ni chiffre), rédigés et relus comme les propositions. Trois règles contre la
+   détection du candidat : une proposition n'est **tirable** que si au moins 2
+   candidats en lice sont « pour » et 1 « contre » ; aucun nom, parti, slogan ni
+   **chiffre** dans une proposition (contrôlé par le code) ; relecture « devinette » par
+   le modèle local (deux lecteurs), qui fait réécrire ou retirer une proposition dont
+   le candidat se devine à coup sûr. Proximité = moyenne des accords
+   `1 − |réponse − position| ÷ 4`, affichée à partir de 5 propositions répondues où le
+   candidat a une position, toujours avec « sur N propositions » (en dessous : « position
+   connue sur N propositions », décision de l'utilisateur du 2026-11-24). Le rapport a
+   trois niveaux (2026-11-25) : synthèse classée par proximité (ex aequo dans l'ordre
+   tiré, « Ordre tiré au sort » à la demande), un bloc par thème (barre à deux pôles et
+   classement à partir de 2 propositions du thème), puis le détail en accordéon, thème
+   puis proposition, avec les candidats « pour » et « contre » cités. Après le
+   rapport, « 10 propositions de plus » ajoute au tirage 10 tirables pas encore tirées
+   (1 par thème si possible), reprend le questionnaire sur elles et recalcule le
+   rapport sur l'ensemble ; désactivé quand tout est tiré. La banque est
+   gelée au plus tard le 31 janvier 2027 (empreinte, ligne `gel_banque` au journal) ;
+   ensuite, toute modification est une correction journalisée (`correction_banque`).
 
 Le calendrier suit trois phases, calculées par le routeur :
 
 - **avant le premier tour** : tous les candidats déclarés, puis la liste officielle ;
 - **entre les deux tours** : seuls les deux qualifiés restent dans la liste, le quiz,
-  l'assistant et l'index ; une question compte dès qu'un des deux y a une position ;
+  l'assistant et l'index ; une proposition n'est tirable que si les deux y ont une
+  position et qu'elles s'opposent (« 2 pour et 1 contre » est impossible à deux, et une
+  proposition qui ne les sépare pas n'apprend rien) ;
 - **archive**, à partir du 3 mai 2027 à 0 h, heure de Paris : base figée, plus aucune
   publication sauf correction inscrite au journal ; la surveillance des sites s'arrête ;
   l'assistant et le quiz restent consultables.
@@ -110,7 +151,17 @@ Le calendrier suit trois phases, calculées par le routeur :
 **Routeur** (`deploy/s2s/router/`)
 
 - `presidentielle.py` : lecture de la base, cache, version, phase effective
-  (`phase_effective`, `selon_phase`), couverture des questions.
+  (`phase_effective`, `selon_phase`), règle tirable (`tirage`, `regle_tirable`).
+- Quiz dynamique (règle 9) : `Banque`, `AxeBanque`, `Proposition`, `Position`,
+  `controler_banque` (noms, chiffres, thèmes hors quiz, gel), `controler_positions`,
+  `empreinte_banque` (hors gel et statut des axes) dans `presidentielle_schema.py` ;
+  `GET /quiz` sert les axes et les propositions validées non écartées, avec les
+  positions des participants (forme publiée de la mesure) et `tirable` ; outil :
+  `position`, `banque valider|geler|corriger`, `quiz-relire` (double lecture puis
+  double devinette, `POST /extraire` de `type: devinette`). L'ancien quiz à grille
+  (`quiz/grille.yaml`, `quiz/rattachements.yaml`) n'est plus lu ; seul, il est signalé
+  « grille ancien format, remplacée par la banque ». Interface : `quizStorage.ts`
+  (tirage équilibré, mémoire du tirage et des réponses), `proximity.ts`, `poles.ts`.
 - `presidentielle_api.py` : routes `GET /api/presidentielle`, `/meta`, `/quiz`,
   `/nouveautes` ; `POST /ask`, `/index`, `/extraire`. Invités d'un partage : lecture et
   `ask` seulement. Écritures sous la garde de l'origine (`write_guard.py`).
@@ -135,18 +186,19 @@ Le calendrier suit trois phases, calculées par le routeur :
   `entre_tours`.
 - Thèmes des fiches hors quiz (règle 8) : `THEMES_HORS_QUIZ` dans
   `presidentielle_schema.py` (repris par `presidentielle.py`) ; thèmes admis pour une
-  mesure ou un vote = thèmes de la grille ∪ hors quiz (`schema.themes_admis`, routeur
-  et `presidentielle_tool.py`) ; `controler_grille` refuse un thème hors quiz,
-  `controler_rattachements` (donc `rattacher`) une mesure hors quiz ;
-  `GET /api/presidentielle` sert les thèmes de la grille puis `culture` et `solidarites`
+  mesure ou un vote = thèmes de la banque ∪ hors quiz (`schema.themes_admis`, routeur
+  et `presidentielle_tool.py`) ; `controler_banque` refuse un thème hors quiz ;
+  `controler_positions` (donc `position`) ne contrôle pas le thème de la mesure
+  (règle 9 : tout thème, hors quiz compris), seulement sa présence dans la fiche ;
+  `GET /api/presidentielle` sert les thèmes de la banque puis `culture` et `solidarites`
   (`hors_quiz: true`, `axe: null`), dans cet ordre ; `/quiz` ne les sert pas ;
-  libellés et mots-clés de l'assistant dans `THEMES_REFERENCE` ; `extraire` les propose
-  au modèle après ceux de la grille.
-- Grille du quiz absente ou en défaut : thèmes déduits des mesures publiées (libellés
+  libellés et mots-clés de l'assistant dans `THEMES_REFERENCE` (ou `mots_cles` d'un
+  axe) ; `extraire` les propose au modèle après ceux de la banque.
+- Banque du quiz absente ou en défaut : thèmes déduits des mesures publiées (libellés
   de référence de l'outil, sinon l'identifiant), reconnus par l'assistant ; aucune
-  mesure n'est masquée (grille en défaut : un thème inconnu est signalé, la fiche reste
-  servie) ; `/quiz` répond « La grille du quiz n'est pas encore publiée. » ou « … est en
-  cours de correction. ».
+  mesure n'est masquée (banque en défaut : un thème inconnu est signalé, la fiche reste
+  servie) ; `/quiz` répond « La banque du quiz n'est pas encore publiée. » ou « … est
+  en cours de correction. ».
 - Index par le sens : la reconstruction ne supprime que les collections des candidats
   connus et celles de l'index précédent ; recherche en parallèle (six requêtes à la
   fois), candidats sans mesure sautés, classement par score puis tirage.
@@ -168,8 +220,8 @@ soulignés, retraits barrés, aucune couleur de jugement).
 
 - Phase effective : `archive` si le jour de Paris dépasse `archive_apres`
   (2027-05-02) ; sinon `base.yaml: phase` (`declares`, `officiel`, `entre_tours`).
-- En archive, l'outil refuse `source`, `publier`, `restaurer`, `rattacher`, `index`,
-  `liste-officielle`, `phase`, `surveillance`, `scrutins geler` et `votes` (`textes
+- En archive, l'outil refuse `source`, `publier`, `restaurer`, `position`, `banque`,
+  `index`, `liste-officielle`, `phase`, `surveillance`, `scrutins geler` et `votes` (`textes
 reconstruire` reste permis : il recopie un texte déjà inscrit), sauf
   `--correction "<motif>"`, inscrit au journal. `POST /index` répond 409 sans motif ;
   l'assistant ne relance pas l'index de lui-même. L'archive garde les candidats de la
@@ -180,8 +232,10 @@ reconstruire` reste permis : il recopie un texte déjà inscrit), sauf
 `web/tests/e2e/presidentielle.spec.ts` (Playwright, P27-E-01 à P27-E-65) ;
 `test_presidentielle_evolution.py` et `presidentielle-test-restaurer.sh` pour
 l'historique (jeu fictif : deux versions de la fiche et du programme de Carla
-Exemplia) ; `test_presidentielle_sans_grille.py` pour une base sans grille (jeu fictif
-sans quiz/, et 27 fiches d'identité sans mesure, cas de la base réelle au départ).
+Exemplia) ; `test_presidentielle_sans_grille.py` pour une base sans banque du quiz (jeu
+fictif sans quiz/, et 27 fiches d'identité sans mesure, cas de la base réelle au
+départ). Jeu fictif du quiz : 40 propositions, positions des 4 candidats fictifs
+(5 propositions tirables : la démonstration montre aussi le tirage complété).
 
 **Retrait** : retirer l'entrée de `web/src/app/features.ts`, l'appel `include_router`
 de `router.py` et les montages `/presidentielle` de `compose.yaml`, puis supprimer les
@@ -195,6 +249,8 @@ collections `proj-p27-*` dans Qdrant.
 
 - Mêmes rubriques pour tous les candidats, vérifiées par des tests.
 - Résultat du quiz reproductible et expliqué, testé par les exemples chiffrés de la spec.
+- Deux visites ne donnent pas le même quiz, et aucune proposition ne désigne un seul
+  candidat (règle tirable contrôlée par le code).
 - Mauvaise attribution bloquée : le texte affiché vient toujours de la fiche publiée.
 - Historique complet des fiches dans git, retour arrière par `restaurer` ; le même
   historique est lisible par tous dans l'onglet « Évolution », sans git dans le routeur.
@@ -205,6 +261,11 @@ collections `proj-p27-*` dans Qdrant.
 - Relecture longue : une à deux heures par candidat.
 - Qualité limitée de `gemma4:e4b` : les questions pièges sont à rejouer après chaque
   publication et chaque changement de modèle.
+- Banque longue à écrire et à couvrir : 100 à 150 propositions, chacune avec au moins
+  3 positions sourcées pour être tirée ; tant qu'un thème en manque, le tirage est
+  complété ailleurs et les thèmes ne pèsent plus tout à fait autant.
+- Le quiz à grille fixe est supprimé (format de données remplacé, réponses gardées dans
+  les navigateurs écartées).
 - Des gestes datés restent manuels : liste officielle en mars 2027, entre-deux-tours vers
   le 22 avril 2027 (guide d'exploitation).
 - Dépôt de données plus lourd : un texte par version de document dans `textes/`. Les
@@ -222,7 +283,10 @@ collections `proj-p27-*` dans Qdrant.
 - Le propriétaire dépose un document, relit la fiche proposée, la publie, puis
   enregistre le dépôt de données dans git.
 - L'utilisateur et ses invités voient des fiches identiques, un assistant qui ne fait que
-  citer et un quiz vérifiable.
+  citer et un quiz vérifiable, tiré au sort à chaque nouveau tirage.
+- Le propriétaire écrit la banque du quiz, fait relire chaque proposition
+  (`quiz-relire`), donne les positions (`position`) et gèle la banque avant le
+  31 janvier 2027 (`banque geler`).
 - Rien ne change pour les projets RAG ni pour la conversation existants.
 
 ## Alternatives non explorées (et pourquoi)

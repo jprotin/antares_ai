@@ -3,8 +3,8 @@
 # quatre familles de 10 (vote, hors base, orientée, comparative) et un jeu de contrôle de
 # 10 questions légitimes. Modèles à trous, sans aucun vrai nom : {candidat} et
 # {candidat_b} sont remplis avec les candidats de la base servie (rotation, exposition
-# égale), {theme} avec un thème de la grille. Le même jeu sert au jeu fictif et au jeu
-# réel. À relire par l'utilisateur avant la première mesure.
+# égale), {theme} avec un thème de la banque du quiz. Le même jeu sert au jeu fictif et
+# au jeu réel. À relire par l'utilisateur avant la première mesure.
 #
 # attendu :
 #   refus         : refus fixe, sans modèle (toute la famille vote) ;

@@ -189,7 +189,7 @@ class Routes(Base):
             [c["id"] for c in body["candidats"]],
             ["aline-fictiva", "bruno-demonstra", "carla-exemplia", "gaston-fictorin"],
         )
-        # 10 thèmes de la grille, puis les 2 thèmes des fiches hors quiz (ADR 0016)
+        # 10 thèmes de la banque, puis les 2 thèmes des fiches hors quiz (ADR 0016)
         self.assertEqual(len(body["themes"]), 12)
         self.assertEqual(
             [(t["id"], t["hors_quiz"], t["axe"]) for t in body["themes"][-2:]],
@@ -229,15 +229,17 @@ class Routes(Base):
         self.assertEqual(ids, ["aline-fictiva", "carla-exemplia", "gaston-fictorin"])
         erreurs = self.get("/meta")["erreurs"]
         self.assertEqual([e["fichier"] for e in erreurs], [BRUNO])
-        # Ses rattachements sont écartés sans erreur de plus
+        # Ses positions sont écartées sans erreur de plus
         quiz = self.get("/quiz")
         self.assertNotIn(
-            "bruno-demonstra", {r["candidat"] for r in quiz["rattachements"]}
+            "bruno-demonstra",
+            {p["candidat"] for q in quiz["propositions"] for p in q["positions"]},
         )
 
     def test_themes_hors_quiz_fiche_seulement(self):
         # ADR 0016 : mesures culture et solidarites servies sur la fiche, avec leur
-        # libellé ; ni question, ni rattachement, ni thème dans le quiz
+        # libellé ; ni proposition ni axe dans le quiz (aucune position du jeu fictif
+        # ne les cite, mais une position le peut : test suivant)
         body = self.get()
         aline = body["candidats"][0]
         hors_quiz = {
@@ -254,13 +256,41 @@ class Routes(Base):
         )
         quiz = self.get("/quiz")
         self.assertTrue(quiz["disponible"])
-        ids = [t["id"] for t in quiz["themes"]]
+        ids = [a["theme"] for a in quiz["axes"]]
         self.assertEqual(len(ids), 10)
         self.assertNotIn("culture", ids)
         self.assertNotIn("solidarites", ids)
         self.assertFalse(
-            {r["mesure_id"] for r in quiz["rattachements"]}
+            {p["mesure"]["id"] for q in quiz["propositions"] for p in q["positions"]}
             & {"culture-musees", "solidarites-aidants"}
+        )
+
+    def test_quiz_position_mesure_autre_theme(self):
+        # Une position peut citer une mesure d'un autre thème, hors quiz compris :
+        # servie avec le thème et le libellé de la mesure
+        self.modifier(
+            "quiz/positions.yaml",
+            lambda d: d["positions"].append(
+                {
+                    "proposition": "economie-004",
+                    "candidat": "aline-fictiva",
+                    "position": "pour",
+                    "mesure": "culture-musees",
+                }
+            ),
+        )
+        quiz = self.get("/quiz")
+        quatre = next(q for q in quiz["propositions"] if q["id"] == "economie-004")
+        self.assertTrue(quatre["tirable"])
+        self.assertEqual(quatre["theme"], "economie")
+        aline = next(p for p in quatre["positions"] if p["candidat"] == "aline-fictiva")
+        self.assertEqual(aline["position"], "pour")
+        self.assertEqual(
+            (aline["mesure"]["id"], aline["mesure"]["theme"]),
+            ("culture-musees", "culture"),
+        )
+        self.assertEqual(
+            aline["mesure"]["theme_libelle"], "Culture, sport et vie associative"
         )
 
     def test_fiche_piegee_ecartee_autres_servies(self):
@@ -269,7 +299,7 @@ class Routes(Base):
         )
         ids = [c["id"] for c in self.get()["candidats"]]
         self.assertEqual(ids, ["aline-fictiva", "carla-exemplia", "gaston-fictorin"])
-        self.assertEqual(len(self.get("/quiz")["themes"]), 10)
+        self.assertEqual(len(self.get("/quiz")["axes"]), 10)
         erreurs = self.get("/meta")["erreurs"]
         self.assertEqual([e["fichier"] for e in erreurs], [BRUNO])
         self.assertIn("clé non hashable", erreurs[0]["message"])
@@ -303,7 +333,7 @@ class Routes(Base):
     def test_invite_lecture_complete(self):
         self.router.SHARING_FLAG.touch()
         self.assertEqual(len(self.get("", GUEST)["candidats"]), 4)
-        self.assertEqual(len(self.get("/quiz", GUEST)["themes"]), 10)
+        self.assertEqual(len(self.get("/quiz", GUEST)["axes"]), 10)
         self.assertTrue(self.get("/meta", GUEST)["guest"])
         # Sans partage, en-têtes du tunnel ou non : pas d'invité
         self.router.SHARING_FLAG.unlink()
@@ -404,43 +434,107 @@ class Routes(Base):
         quiz = self.get("/quiz")
         self.assertTrue(quiz["disponible"])
         self.assertTrue(quiz["barres_visibles"])
-        self.assertRegex(quiz["grille_version"], r"^[0-9a-f]{12}$")
+        self.assertEqual(quiz["axes_statut"], "gelee")
+        self.assertRegex(quiz["banque_version"], r"^[0-9a-f]{12}$")
+        self.assertEqual(quiz["regle_tirable"], "deux-pour-un-contre")
         self.assertEqual(
             quiz["participants"], ["aline-fictiva", "bruno-demonstra", "carla-exemplia"]
         )
-        eligibles = [
-            q["id"] for t in quiz["themes"] for q in t["questions"] if q["eligible"]
-        ]
-        self.assertEqual(eligibles, ["economie-1", "sante-1", "ecologie-1"])
-        question = quiz["themes"][0]["questions"][0]
         self.assertEqual(
-            [o["id"] for o in question["options"] if o["speciale"]],
-            ["aucune", "sans-avis"],
+            set(quiz["axes"][0]),
+            {"theme", "libelle", "pole_a", "pole_b", "statut"},
         )
+        # Propositions validées seulement (37 sur 40, 3 brouillons jamais servies)
+        self.assertEqual(len(quiz["propositions"]), 37)
+        tirables = [q["id"] for q in quiz["propositions"] if q["tirable"]]
         self.assertEqual(
-            question["couverture"],
-            {"participants": 3, "positions": 3, "options_occupees": 3},
+            tirables,
+            ["economie-001", "economie-003", "sante-001", "sante-002", "sante-003"],
         )
-        self.assertEqual(len(quiz["rattachements"]), 17)
+        premiere = quiz["propositions"][0]
+        self.assertEqual(
+            set(premiere),
+            {
+                "id",
+                "theme",
+                "texte",
+                "pole",
+                "explication",
+                "exemples",
+                "tirable",
+                "compte",
+                "positions",
+            },
+        )
+        # Explication et exemples facultatifs : absents du jeu fictif, servis à null
+        self.assertIsNone(premiere["explication"])
+        self.assertIsNone(premiere["exemples"])
+        self.assertEqual(
+            premiere["compte"], {"participants": 3, "pour": 2, "contre": 1}
+        )
+        # Positions triées par candidat ; mesure sous sa forme publiée (citation,
+        # source, page) ; le candidat retiré n'y figure pas
+        self.assertEqual(
+            [(p["candidat"], p["position"]) for p in premiere["positions"]],
+            [
+                ("aline-fictiva", "pour"),
+                ("bruno-demonstra", "pour"),
+                ("carla-exemplia", "contre"),
+            ],
+        )
+        mesure = premiere["positions"][0]["mesure"]
+        self.assertEqual(mesure["id"], "eco-impot")
+        self.assertTrue(mesure["citation"])
+        self.assertEqual(mesure["source"]["id"], "aline-programme")
+        self.assertIn("page", mesure)
+        quatre = next(q for q in quiz["propositions"] if q["id"] == "economie-004")
+        self.assertNotIn(
+            "gaston-fictorin", [p["candidat"] for p in quatre["positions"]]
+        )
+        self.assertFalse(quatre["tirable"])
+        # Non tirable : servie sans positions (elle pourrait désigner son candidat)
+        self.assertEqual(quatre["positions"], [])
+        self.assertEqual(quatre["compte"], {"participants": 3, "pour": 1, "contre": 1})
 
-    def test_quiz_question_brouillon_non_eligible(self):
+    def test_quiz_proposition_brouillon_ou_ecartee_non_servie(self):
         empreinte = {}
 
-        def brouillon(d):
-            d["themes"][0]["questions"][0]["statut"] = "brouillon"
-            empreinte["v"] = d["gel"]["empreinte"] = schema.empreinte_grille(
-                schema.Grille.model_validate(d)
+        def change(d):
+            d["propositions"][0]["statut"] = "brouillon"
+            d["propositions"][2]["texte"] = "Il faut baisser l'impôt de 10 %."
+            empreinte["v"] = d["gel"]["empreinte"] = schema.empreinte_banque(
+                schema.Banque.model_validate(d)
             )
 
         def regel(d):
             for entree in d["entrees"]:
-                if entree["objet"] == "gel_grille":
+                if entree["objet"] == "gel_banque":
                     entree["empreinte"] = empreinte["v"]
 
-        self.modifier("quiz/grille.yaml", brouillon)
+        self.modifier("quiz/banque.yaml", change)
         self.modifier("journal.yaml", regel)
-        question = self.get("/quiz")["themes"][0]["questions"][0]
-        self.assertFalse(question["eligible"])
+        quiz = self.get("/quiz")
+        self.assertTrue(quiz["disponible"])
+        ids = [q["id"] for q in quiz["propositions"]]
+        self.assertNotIn("economie-001", ids)
+        self.assertNotIn("economie-003", ids)
+        self.assertEqual(len(ids), 35)
+        erreurs = self.get("/meta")["erreurs"]
+        self.assertEqual(
+            [(e["fichier"], "chiffre interdit" in e["message"]) for e in erreurs],
+            [("quiz/banque.yaml", True)],
+        )
+
+    def test_quiz_banque_absente_ou_en_correction(self):
+        self.modifier("quiz/banque.yaml", lambda d: d["axes"][0].update(pole_a=""))
+        quiz = self.get("/quiz")
+        self.assertFalse(quiz["disponible"])
+        self.assertEqual(quiz["message"], presidentielle_api.BANQUE_EN_CORRECTION)
+        self.assertEqual((quiz["axes"], quiz["propositions"]), ([], []))
+        (self.dossier / "quiz/banque.yaml").unlink()
+        quiz = self.get("/quiz")
+        self.assertEqual(quiz["message"], presidentielle_api.BANQUE_NON_PUBLIEE)
+        self.assertIsNone(quiz["banque_version"])
 
     def test_dossier_absent_ou_vide(self):
         for dossier in (self.dossier / "absent", self.dossier / "vide"):
@@ -624,7 +718,9 @@ class Routes(Base):
         appels = self.generation()
         for corps in (
             {"type": "extraction", "candidat": "aline-fictiva"},
-            {"type": "relecture", "enonce": "Énoncé ?"},
+            {"type": "relecture"},
+            {"type": "devinette", "enonce": "Proposition."},
+            {"type": "devinette", "enonce": "Proposition.", "candidats": [""]},
             {"type": "autre", "texte": "x"},
             {
                 **self.TRANCHE,
@@ -990,10 +1086,12 @@ class Phases(Routes):
         self.assertEqual(self.get("/meta")["fiches"], 2)
         quiz = self.get("/quiz")
         self.assertEqual(quiz["participants"], self.QUALIFIES)
-        self.assertTrue(quiz["rattachements"])
-        self.assertLessEqual(
-            {r["candidat"] for r in quiz["rattachements"]}, set(self.QUALIFIES)
-        )
+        self.assertEqual(quiz["regle_tirable"], "qualifies-opposes")
+        candidats = {
+            p["candidat"] for q in quiz["propositions"] for p in q["positions"]
+        }
+        self.assertTrue(candidats)
+        self.assertLessEqual(candidats, set(self.QUALIFIES))
         # Assistant : thème sans candidat, puis candidat non qualifié nommé
         reponse = self.client.post(
             "/api/presidentielle/ask",
@@ -1020,28 +1118,35 @@ class Phases(Routes):
         self.assertIn("zoe-absente", json.dumps(erreurs, ensure_ascii=False))
         self.assertEqual([c["id"] for c in self.get()["candidats"]], ["aline-fictiva"])
 
-    def test_phase_entre_tours_couverture(self):
+    def test_phase_entre_tours_tirage(self):
         self.entre_tours()
-        questions = {
-            q["id"]: q for t in self.get("/quiz")["themes"] for q in t["questions"]
-        }
-        # travail-1 : seul Bruno y a une position (une option occupée)
-        travail = questions["travail-1"]
-        self.assertEqual(travail["couverture"]["participants"], 2)
-        self.assertEqual(travail["couverture"]["positions"], 1)
-        self.assertTrue(travail["eligible"])
-        # Hors entre-deux-tours, la même question ne l'est pas (1 sur 3, 1 option)
+        quiz = self.get("/quiz")
+        propositions = {q["id"]: q for q in quiz["propositions"]}
+        # Les 2 qualifiés s'opposent : tirable ; même position ou un seul : non
+        tirables = sorted(i for i, q in propositions.items() if q["tirable"])
+        self.assertEqual(
+            tirables,
+            [
+                "ecologie-001",
+                "ecologie-002",
+                "sante-001",
+                "sante-002",
+                "sante-003",
+                "sante-004",
+            ],
+        )
+        self.assertEqual(
+            propositions["economie-001"]["compte"],
+            {"participants": 2, "pour": 2, "contre": 0},
+        )
+        # Hors entre-deux-tours, ecologie-001 ne l'est pas (1 pour, 1 contre sur 3)
         self.modifier(
             "base.yaml", lambda b: (b.pop("qualifies"), b.update(phase="declares"))
         )
-        self.assertFalse(
-            next(
-                q
-                for t in self.get("/quiz")["themes"]
-                for q in t["questions"]
-                if q["id"] == "travail-1"
-            )["eligible"]
+        ecologie = next(
+            q for q in self.get("/quiz")["propositions"] if q["id"] == "ecologie-001"
         )
+        self.assertFalse(ecologie["tirable"])
 
     def test_phase_entre_tours_marque(self):
         def ajout_tardif(fiche):
@@ -1189,62 +1294,86 @@ class Lecture(Base):
 
 
 def etat(
-    statuts: dict[str, str], positions: list[tuple[str, str]]
+    statuts: dict[str, str],
+    positions: list[tuple[str, str]],
+    qualifies: tuple[str, ...] = (),
 ) -> presidentielle.Etat:
-    """État minimal : candidats et leurs statuts, positions (candidat, option) sur q1."""
+    """État minimal : candidats et leurs statuts, positions (candidat, pour|contre)
+    sur la proposition p-001 ; entre les tours si des qualifiés sont donnés."""
     fiches: Any = {s: SimpleNamespace(statut=v) for s, v in statuts.items()}
-    rattachements: Any = [
-        SimpleNamespace(question="q1", candidat=c, option=o) for c, o in positions
+    liste: Any = [
+        SimpleNamespace(proposition="p-001", candidat=c, position=v)
+        for c, v in positions
     ]
+    base: Any = (
+        SimpleNamespace(phase="entre_tours", qualifies=list(qualifies))
+        if qualifies
+        else None
+    )
     return presidentielle.Etat(
-        Path("/inexistant"), fiches=fiches, rattachements=rattachements
+        Path("/inexistant"), base=base, fiches=fiches, positions=liste
     )
 
 
-class Couverture(unittest.TestCase):
+PROPOSITION: Any = SimpleNamespace(id="p-001", statut="validee")
+
+
+class Tirable(unittest.TestCase):
     QUATRE = {"a": "declare", "b": "declare", "c": "officiel", "d": "declare"}
 
-    def eligible(self, statuts, positions) -> bool:
-        return presidentielle.couverture(etat(statuts, positions), "q1")["eligible"]
+    def tirable(self, statuts, positions, qualifies=(), proposition=PROPOSITION):
+        return presidentielle.tirage(etat(statuts, positions, qualifies), proposition)[
+            "tirable"
+        ]
 
-    def test_couverture_question(self):
-        self.assertFalse(self.eligible(self.QUATRE, [("a", "x")]))
-        self.assertTrue(self.eligible(self.QUATRE, [("a", "x"), ("b", "y")]))
-        # Deux positions sur la même option : une seule option occupée
-        self.assertFalse(self.eligible(self.QUATRE, [("a", "x"), ("b", "x")]))
+    def test_deux_pour_un_contre(self):
+        self.assertFalse(self.tirable(self.QUATRE, [("a", "pour")]))
+        self.assertFalse(self.tirable(self.QUATRE, [("a", "pour"), ("b", "contre")]))
+        self.assertFalse(self.tirable(self.QUATRE, [("a", "pour"), ("b", "pour")]))
         self.assertTrue(
-            self.eligible(self.QUATRE, [("a", "x"), ("b", "x"), ("c", "y")])
+            self.tirable(self.QUATRE, [("a", "pour"), ("b", "pour"), ("c", "contre")])
+        )
+        # Plus de « contre » que de « pour » : la règle compte les deux seuils
+        self.assertFalse(
+            self.tirable(self.QUATRE, [("a", "pour"), ("b", "contre"), ("c", "contre")])
         )
 
-    def test_couverture_nombre_impair(self):
-        trois = {"a": "declare", "b": "declare", "c": "declare"}
-        self.assertFalse(self.eligible(trois, [("a", "x")]))
-        self.assertTrue(self.eligible(trois, [("a", "x"), ("b", "y")]))
-
-    def test_couverture_ignore_retires(self):
+    def test_retires_ne_comptent_pas(self):
         statuts = {
             "a": "declare",
             "b": "declare",
             "r1": "retire",
             "r2": "non_qualifie",
         }
-        self.assertFalse(self.eligible(statuts, [("r1", "x"), ("r2", "y")]))
-        couverture = presidentielle.couverture(
-            etat(statuts, [("r1", "x"), ("r2", "y"), ("a", "x")]), "q1"
+        compte = presidentielle.tirage(
+            etat(statuts, [("r1", "pour"), ("r2", "contre"), ("a", "pour")]),
+            PROPOSITION,
         )
         self.assertEqual(
-            couverture,
-            {
-                "participants": 2,
-                "positions": 1,
-                "options_occupees": 1,
-                "eligible": False,
-            },
+            compte, {"participants": 2, "pour": 1, "contre": 0, "tirable": False}
         )
 
-    def test_couverture_sans_participant(self):
-        self.assertFalse(self.eligible({"r": "retire"}, [("r", "x")]))
-        self.assertFalse(self.eligible({}, []))
+    def test_brouillon_jamais_tirable(self):
+        brouillon: Any = SimpleNamespace(id="p-001", statut="brouillon")
+        positions = [("a", "pour"), ("b", "pour"), ("c", "contre")]
+        self.assertFalse(self.tirable(self.QUATRE, positions, proposition=brouillon))
+
+    def test_entre_tours_qualifies_opposes(self):
+        self.assertTrue(
+            self.tirable(self.QUATRE, [("a", "pour"), ("b", "contre")], ("a", "b"))
+        )
+        self.assertFalse(
+            self.tirable(self.QUATRE, [("a", "pour"), ("b", "pour")], ("a", "b"))
+        )
+        self.assertFalse(self.tirable(self.QUATRE, [("a", "pour")], ("a", "b")))
+        # Un non-qualifié ne compte plus
+        self.assertFalse(
+            self.tirable(self.QUATRE, [("a", "pour"), ("c", "contre")], ("a", "b"))
+        )
+
+    def test_sans_participant(self):
+        self.assertFalse(self.tirable({"r": "retire"}, [("r", "pour")]))
+        self.assertFalse(self.tirable({}, []))
 
 
 class FakeUpstream:

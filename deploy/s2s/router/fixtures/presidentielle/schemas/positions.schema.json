@@ -1,0 +1,46 @@
+{
+  "$defs": {
+    "Position": {
+      "additionalProperties": false,
+      "description": "Position d'un candidat sur une proposition, justifiée par une mesure publiée de\nsa fiche, de n'importe quel thème (hors quiz compris), à condition que la citation\nsoit explicite sur le sujet de la proposition (contrôle humain, ADR 0016). Absence\nde ligne : position inconnue.",
+      "properties": {
+        "proposition": {
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "title": "Proposition",
+          "type": "string"
+        },
+        "candidat": {
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "title": "Candidat",
+          "type": "string"
+        },
+        "position": {
+          "enum": ["pour", "contre"],
+          "title": "Position",
+          "type": "string"
+        },
+        "mesure": {
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "title": "Mesure",
+          "type": "string"
+        }
+      },
+      "required": ["proposition", "candidat", "position", "mesure"],
+      "title": "Position",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "positions": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Position"
+      },
+      "title": "Positions",
+      "type": "array"
+    }
+  },
+  "title": "Positions",
+  "type": "object"
+}

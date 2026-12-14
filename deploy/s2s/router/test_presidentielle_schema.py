@@ -23,8 +23,8 @@ DEMO = FIXTURES / "demo"
 CAS = FIXTURES / "cas"
 ALINE = "candidats/aline-fictiva.yaml"
 BRUNO = "candidats/bruno-demonstra.yaml"
-GRILLE = "quiz/grille.yaml"
-RATTACHEMENTS = "quiz/rattachements.yaml"
+BANQUE = "quiz/banque.yaml"
+POSITIONS = "quiz/positions.yaml"
 
 
 class Jeu(unittest.TestCase):
@@ -49,23 +49,23 @@ class Jeu(unittest.TestCase):
         change(data)
         self.ecrire(rel, data)
 
-    def grille_modifiee(self, change) -> None:
-        """Modifie la grille et refait le gel (empreinte dans la grille et la ligne
-        gel_grille du journal) : seul le défaut visé reste."""
+    def banque_modifiee(self, change) -> None:
+        """Modifie la banque et refait le gel (empreinte dans la banque et la ligne
+        gel_banque du journal) : seul le défaut visé reste."""
         empreinte = {}
 
         def avec_gel(data):
             change(data)
-            empreinte["valeur"] = data["gel"]["empreinte"] = schema.empreinte_grille(
-                schema.Grille.model_validate(data)
+            empreinte["valeur"] = data["gel"]["empreinte"] = schema.empreinte_banque(
+                schema.Banque.model_validate(data)
             )
 
         def journal(data):
             for entree in data["entrees"]:
-                if entree["objet"] == "gel_grille":
+                if entree["objet"] == "gel_banque":
                     entree["empreinte"] = empreinte["valeur"]
 
-        self.modifier(GRILLE, avec_gel)
+        self.modifier(BANQUE, avec_gel)
         self.modifier("journal.yaml", journal)
 
     def erreurs(self) -> list[schema.Erreur]:
@@ -143,10 +143,10 @@ class Fiches(Jeu):
 
     def test_reference_mesure_inconnue_refusee(self):
         self.modifier(
-            RATTACHEMENTS,
-            lambda d: d["rattachements"][0].update(mesure_id="mesure-absente"),
+            POSITIONS,
+            lambda d: d["positions"][0].update(mesure="mesure-absente"),
         )
-        self.assertRefus("mesure-absente", RATTACHEMENTS)
+        self.assertRefus("mesure-absente", POSITIONS)
 
     def test_fiche_publiee_a_verifier_refusee(self):
         self.modifier(BRUNO, lambda d: d["mesures"][0].update(a_verifier=True))
@@ -232,211 +232,340 @@ class Sources(Jeu):
         self.assertRefus("fictif: true", BRUNO)
 
 
-class Grille(Jeu):
-    def options(self, n: int) -> list[dict]:
-        ordinaires = [
-            {"id": f"economie-1-{c}", "libelle": f"Option {c}", "pole": "mixte"}
-            for c in "abcdefg"[:n]
-        ]
-        return ordinaires + [
-            {"id": "aucune", "libelle": "Aucune de ces propositions"},
-            {"id": "sans-avis", "libelle": "Sans avis"},
-        ]
+class Banque(Jeu):
+    def test_dix_axes_uniques(self):
+        self.modifier(BANQUE, lambda d: d.update(axes=d["axes"][:9]))
+        messages = [e.message for e in self.erreurs() if e.fichier == BANQUE]
+        self.assertEqual(len(messages), 1)
+        self.assertIn("9 axes", messages[0])
+        self.setUp()
+        self.modifier(BANQUE, lambda d: d["axes"][1].update(theme="economie"))
+        messages = [e.message for e in self.erreurs() if e.fichier == BANQUE]
+        self.assertEqual(messages, ["axes : thèmes en double : economie"])
 
-    def test_grille_options_hors_bornes_refusee(self):
-        for n, ok in ((2, False), (3, True), (5, True), (6, False)):
-            with self.subTest(options=n):
+    def test_identifiant_de_proposition_du_theme(self):
+        for ident in ("economie-1", "economie-0001", "sante-001", "Economie-001"):
+            with self.subTest(ident=ident):
                 self.setUp()
+                self.modifier(BANQUE, lambda d: d["propositions"][1].update(id=ident))
+                self.assertRefus("propositions.1", BANQUE)
 
-                def change(d, n=n):
-                    d["themes"][0]["questions"][0]["options"] = self.options(n)
+    def test_proposition_d_un_theme_sans_axe_refusee(self):
+        def ailleurs(d):
+            d["propositions"][1].update(theme="numerique", id="numerique-001")
 
-                if ok:
-                    # Les rattachements aux options a, b et c restent valides
-                    self.grille_modifiee(change)
-                    self.assertValide()
-                else:
-                    self.modifier(GRILLE, change)
-                    self.assertRefus(f"{n} options", GRILLE)
+        self.modifier(BANQUE, ailleurs)
+        self.assertRefus("thème sans axe : numerique", BANQUE)
 
-    def test_grille_sans_options_speciales_refusee(self):
-        for special in ("sans-avis", "aucune"):
-            with self.subTest(option=special):
+    def test_propositions_en_double_refusees(self):
+        self.modifier(BANQUE, lambda d: d["propositions"][1].update(id="economie-001"))
+        self.assertRefus("propositions en double : economie-001", BANQUE)
+
+    def test_pole_et_statut_controles(self):
+        for champ, valeur in (("pole", "mixte"), ("statut", "gelee"), ("texte", "")):
+            with self.subTest(champ=champ):
                 self.setUp()
                 self.modifier(
-                    GRILLE,
-                    lambda d: d["themes"][0]["questions"][0].update(
-                        options=[
-                            o
-                            for o in d["themes"][0]["questions"][0]["options"]
-                            if o["id"] != special
-                        ]
-                    ),
+                    BANQUE, lambda d: d["propositions"][0].update({champ: valeur})
                 )
-                self.assertRefus(special, GRILLE)
+                self.assertRefus(f"propositions.0.{champ}", BANQUE)
 
-    def test_option_speciale_libelle_impose(self):
-        self.modifier(
-            GRILLE,
-            lambda d: d["themes"][0]["questions"][0]["options"][-1].update(
-                libelle="Je ne sais pas"
-            ),
-        )
-        self.assertRefus("imposé", GRILLE)
-
-    def test_grille_dix_themes_deux_questions(self):
-        self.modifier(GRILLE, lambda d: d.update(themes=d["themes"][:9]))
-        grille = [e.message for e in self.erreurs() if e.fichier == GRILLE]
-        self.assertEqual(len(grille), 1)
-        self.assertIn("9 thèmes", grille[0])
-        self.setUp()
-
-        def trois(d):
-            extra = json.loads(json.dumps(d["themes"][0]["questions"][1]))
-            extra["id"] = "economie-3"
-            for option in extra["options"]:
-                option["id"] = option["id"].replace("economie-2", "economie-3")
-            d["themes"][0]["questions"].append(extra)
-
-        self.modifier(GRILLE, trois)
-        self.assertRefus("3 questions", GRILLE)
-
-    def test_enonce_nom_candidat_refuse(self):
+    def test_proposition_nom_candidat_ou_parti_ecartee_seule(self):
         for texte in (
-            "Que propose Aline Fictiva sur l'impôt ?",
-            "Que propose FICTIVA sur l'impôt ?",
-            "Que propose DEMONSTRA sur l'impôt ?",  # sans accent, casse changée
-            "Que propose A. Fictiva sur l'impôt ?",  # alias
-            "Que propose AF sur l'impôt ?",  # initiales
-            "Que propose le Mouvement Fictivien ?",  # parti
-            "Que propose le MFV ?",  # sigle du parti
-            "Que propose l'alliance démonstrative ?",  # parti, casse changée
+            "Ce que propose Aline Fictiva sur l'impôt est juste.",
+            "Ce que propose FICTIVA sur l'impôt est juste.",
+            "Ce que propose DEMONSTRA sur l'impôt est juste.",  # sans accent, casse
+            "Ce que propose A. Fictiva sur l'impôt est juste.",  # alias
+            "Ce que propose AF sur l'impôt est juste.",  # initiales
+            "Le Mouvement Fictivien a raison.",  # parti
+            "Le MFV a raison.",  # sigle du parti
+            "L'alliance démonstrative a raison.",  # parti, casse changée
         ):
             with self.subTest(texte=texte):
                 self.setUp()
-                self.grille_modifiee(
-                    lambda d: d["themes"][0]["questions"][0].update(enonce=texte)
+                self.banque_modifiee(lambda d: d["propositions"][0].update(texte=texte))
+                self.assertRefus(
+                    "proposition economie-001 : nom de candidat ou de parti interdit",
+                    BANQUE,
                 )
-                self.assertRefus("nom de candidat ou de parti interdit", GRILLE)
+                # Seule la proposition en défaut est écartée : la banque reste servie
+                etat = presidentielle.charger(self.dossier)
+                self.assertIsNotNone(etat.banque)
+                self.assertEqual(etat.propositions_ecartees, {"economie-001"})
 
-    def test_option_nom_candidat_refusee(self):
-        self.grille_modifiee(
-            lambda d: d["themes"][0]["questions"][0]["options"][0].update(
-                libelle="Comme Fictorin"
+    def test_aucun_chiffre_dans_une_proposition(self):
+        for texte in (
+            "L'impôt sur le revenu devrait baisser de 10 %.",
+            "L'âge de départ devrait passer à 62 ans.",
+            "Il faut un million de logements en 5 ans.",
+            "Chaque classe devrait compter vingt élèves au plus, soit ２０.",
+        ):
+            with self.subTest(texte=texte):
+                self.setUp()
+                self.banque_modifiee(lambda d: d["propositions"][0].update(texte=texte))
+                self.assertRefus("economie-001 : chiffre interdit", BANQUE)
+        # Un nombre écrit en lettres n'est pas un chiffre (formulation à relire)
+        self.setUp()
+        self.banque_modifiee(
+            lambda d: d["propositions"][0].update(
+                texte="Le barème devrait compter deux tranches de plus."
             )
         )
-        self.assertRefus("option economie-1-a", GRILLE)
+        self.assertValide()
 
-    def test_enonce_mot_proche_accepte(self):
+    def test_mot_proche_accepte(self):
         def martin(d):
             d["nom_affiche"] = "Bruno Martin"
             d["initiales"] = "LM"
 
         self.modifier(BRUNO, martin)
-        self.grille_modifiee(
-            lambda d: d["themes"][0]["questions"][0].update(
-                enonce="Faut-il une fiscalité propre à la Martinique, au sens du LMD ?"
+        self.banque_modifiee(
+            lambda d: d["propositions"][0].update(
+                texte="La Martinique devrait avoir une fiscalité propre, au sens du LMD."
             )
         )
         self.assertValide()
 
-    def test_grille_gelee_rattachement_modifiable(self):
-        self.modifier(
-            RATTACHEMENTS,
-            lambda d: d["rattachements"][0].update(option="economie-1-c"),
-        )
+    def test_banque_gelee_position_modifiable(self):
+        self.modifier(POSITIONS, lambda d: d["positions"][0].update(position="contre"))
         self.assertValide()
 
-    def test_grille_gelee_enonce_modifie_sans_correction_refuse(self):
-        texte = "Comment changer l'impôt sur le revenu ?"
-        self.modifier(
-            GRILLE, lambda d: d["themes"][0]["questions"][0].update(enonce=texte)
-        )
-        self.assertRefus("sans ligne de correction", GRILLE)
+    def test_banque_gelee_modifiee_sans_correction_refusee(self):
+        texte = "Le barème de l'impôt sur le revenu devrait changer."
+        self.modifier(BANQUE, lambda d: d["propositions"][0].update(texte=texte))
+        self.assertRefus("sans ligne de correction", BANQUE)
+        self.assertIsNone(presidentielle.charger(self.dossier).banque)
         # Ligne de correction au journal, avec la nouvelle empreinte : acceptée
-        nouvelle = schema.empreinte_grille(
-            schema.Grille.model_validate(self.lire(GRILLE))
+        nouvelle = schema.empreinte_banque(
+            schema.Banque.model_validate(self.lire(BANQUE))
         )
         self.modifier(
             "journal.yaml",
             lambda d: d["entrees"].append(
                 {
                     "date": "2027-02-01",
-                    "objet": "correction_grille",
-                    "motif": "Énoncé reformulé",
+                    "objet": "correction_banque",
+                    "motif": "Proposition reformulée",
                     "empreinte": nouvelle,
                 }
             ),
         )
         self.assertValide()
 
-    def test_empreinte_grille_stable(self):
-        grille = schema.Grille.model_validate(self.lire(GRILLE))
-        self.assertEqual(grille.gel.empreinte, schema.empreinte_grille(grille))
-        # Le statut des axes et le gel n'entrent pas dans l'empreinte
-        autre = grille.model_copy(update={"axes_statut": "brouillon", "gel": None})
-        self.assertEqual(schema.empreinte_grille(autre), grille.gel.empreinte)
+    def test_empreinte_banque_stable(self):
+        banque = schema.Banque.model_validate(self.lire(BANQUE))
+        self.assertEqual(banque.gel.empreinte, schema.empreinte_banque(banque))
+        # Le statut des axes et le gel n'entrent pas dans l'empreinte ; le statut d'une
+        # proposition, si (la valider après le gel est une correction)
+        data = self.lire(BANQUE)
+        data.pop("gel")
+        for axe in data["axes"]:
+            axe["statut"] = "brouillon"
+        autre = schema.Banque.model_validate(data)
+        self.assertEqual(schema.empreinte_banque(autre), banque.gel.empreinte)
+        data["propositions"][0]["statut"] = "brouillon"
+        self.assertNotEqual(
+            schema.empreinte_banque(schema.Banque.model_validate(data)),
+            banque.gel.empreinte,
+        )
 
-    def test_axes_brouillon_barres_masquees(self):
-        data = self.lire(GRILLE)
-        for statut, visible in (
-            ("brouillon", False),
-            ("validee", False),
-            ("gelee", True),
+    def test_barres_visibles_axes_geles_seulement(self):
+        data = self.lire(BANQUE)
+        data.pop("gel")
+        for statuts, attendu in (
+            (["brouillon"] * 10, "brouillon"),
+            (["validee"] * 9 + ["brouillon"], "brouillon"),
+            (["validee"] * 10, "validee"),
         ):
-            data["axes_statut"] = statut
-            self.assertEqual(
-                schema.Grille.model_validate(data).barres_visibles, visible, statut
+            for axe, statut in zip(data["axes"], statuts):
+                axe["statut"] = statut
+            banque = schema.Banque.model_validate(data)
+            self.assertEqual(banque.axes_statut, attendu)
+            self.assertFalse(banque.barres_visibles)
+        banque = schema.Banque.model_validate(self.lire(BANQUE))
+        self.assertEqual(banque.axes_statut, "gelee")
+        self.assertTrue(banque.barres_visibles)
+
+    def test_position_deux_fois_refusee(self):
+        self.modifier(
+            POSITIONS,
+            lambda d: d["positions"].append(
+                {
+                    "proposition": "economie-001",
+                    "candidat": "aline-fictiva",
+                    "position": "contre",
+                    "mesure": "eco-dette",
+                }
+            ),
+        )
+        self.assertRefus("deux positions", POSITIONS)
+
+    def test_position_mesure_autre_candidat_refusee(self):
+        self.modifier(
+            POSITIONS,
+            lambda d: d["positions"].append(
+                {
+                    "proposition": "education-001",
+                    "candidat": "bruno-demonstra",
+                    "position": "contre",
+                    "mesure": "educ-classes",
+                }
+            ),
+        )
+        self.assertRefus("absente de la fiche bruno-demonstra", POSITIONS)
+
+    def test_position_mesure_autre_theme_admise(self):
+        # Une mesure publiée d'un autre thème peut justifier une position (citation
+        # explicite sur le sujet : relecture humaine, le thème n'est pas contrôlé)
+        self.modifier(
+            POSITIONS,
+            lambda d: d["positions"].append(
+                {
+                    "proposition": "travail-001",
+                    "candidat": "aline-fictiva",
+                    "position": "pour",
+                    "mesure": "eco-impot",
+                }
+            ),
+        )
+        self.assertValide()
+        etat = presidentielle.charger(self.dossier)
+        self.assertIn(
+            ("travail-001", "aline-fictiva", "eco-impot"),
+            {(p.proposition, p.candidat, p.mesure) for p in etat.positions},
+        )
+
+    def test_position_inconnue_refusee(self):
+        for champ, valeur, attendu in (
+            ("position", "neutre", "positions.0.position"),
+            ("proposition", "economie-099", "proposition « economie-099 » inconnue"),
+            ("candidat", "zoe-inconnue", "candidat « zoe-inconnue » inconnu"),
+            ("mesure", "mesure-absente", "mesure-absente"),
+        ):
+            with self.subTest(champ=champ):
+                self.setUp()
+                self.modifier(
+                    POSITIONS, lambda d: d["positions"][0].update({champ: valeur})
+                )
+                self.assertRefus(attendu, POSITIONS)
+                # Position en défaut écartée seule (sauf fichier illisible)
+                if champ != "position":
+                    etat = presidentielle.charger(self.dossier)
+                    self.assertEqual(len(etat.positions), 35)
+
+
+class Tirage(Jeu):
+    """Règle anti-détection : tirable si validée, au moins 2 « pour » et 1 « contre »
+    parmi les participants ; entre les tours, les 2 qualifiés s'opposent."""
+
+    def tirable(self, proposition: str) -> bool:
+        etat = presidentielle.relire(self.dossier)
+        assert etat.banque is not None
+        found = etat.banque.proposition(proposition)
+        assert found is not None
+        return presidentielle.tirage(etat, found)["tirable"]
+
+    MESURES = {
+        "aline-fictiva": "sante-installation",
+        "bruno-demonstra": "sante-aides",
+        "carla-exemplia": "sante-centres",
+    }
+
+    def sens(self, proposition: str, positions: dict[str, str]) -> None:
+        def change(d):
+            garde = [p for p in d["positions"] if p["proposition"] != proposition]
+            d["positions"] = garde + [
+                {
+                    "proposition": proposition,
+                    "candidat": slug,
+                    "position": valeur,
+                    "mesure": self.MESURES[slug],
+                }
+                for slug, valeur in positions.items()
+            ]
+
+        self.modifier(POSITIONS, change)
+
+    def test_regle_deux_pour_un_contre(self):
+        a, b, c = self.MESURES
+        for positions, attendu in (
+            ({a: "pour", b: "pour", c: "contre"}, True),
+            ({a: "pour", b: "contre", c: "contre"}, False),
+            ({a: "pour", b: "pour", c: "pour"}, False),
+            ({a: "pour", b: "contre"}, False),
+            ({a: "pour", c: "pour"}, False),
+            ({}, False),
+        ):
+            with self.subTest(positions=positions):
+                self.sens("sante-001", positions)
+                self.assertEqual(self.tirable("sante-001"), attendu)
+
+    def test_candidat_retire_ne_compte_pas(self):
+        # economie-004 : Gaston (retiré) et Bruno pour, Carla contre
+        self.assertFalse(self.tirable("economie-004"))
+        self.modifier(
+            "candidats/gaston-fictorin.yaml", lambda d: d.update(statut="declare")
+        )
+        self.assertTrue(self.tirable("economie-004"))
+
+    def test_brouillon_ou_ecartee_jamais_tirable(self):
+        self.assertTrue(self.tirable("sante-001"))
+        self.banque_modifiee(lambda d: d["propositions"][8].update(statut="brouillon"))
+        self.assertFalse(self.tirable("sante-001"))
+        self.setUp()
+        self.banque_modifiee(
+            lambda d: d["propositions"][8].update(texte="Comme Fictiva, au fond.")
+        )
+        self.assertFalse(self.tirable("sante-001"))
+
+    def test_entre_tours_qualifies_opposes(self):
+        def entre_tours(d):
+            d.update(
+                phase="entre_tours", qualifies=["aline-fictiva", "bruno-demonstra"]
             )
 
-    def test_rattachement_deux_options_refuse(self):
-        self.modifier(
-            RATTACHEMENTS,
-            lambda d: d["rattachements"].append(
-                {
-                    "question": "economie-1",
-                    "candidat": "aline-fictiva",
-                    "option": "economie-1-c",
-                    "mesure_id": "eco-dette",
-                }
-            ),
+        self.modifier("base.yaml", entre_tours)
+        # Les 2 qualifiés s'opposent : tirable (Carla ne compte plus)
+        self.assertTrue(self.tirable("sante-001"))
+        self.assertTrue(self.tirable("ecologie-001"))
+        # Même position, ou un seul des deux : non tirable
+        self.assertFalse(self.tirable("economie-001"))
+        self.assertFalse(self.tirable("securite-001"))
+        etat = presidentielle.relire(self.dossier)
+        self.assertEqual(
+            presidentielle.regle_tirable(etat), presidentielle.REGLE_TIRABLE_ENTRE_TOURS
         )
-        self.assertRefus("deux options", RATTACHEMENTS)
 
-    def test_rattachement_mesure_autre_candidat_refuse(self):
-        self.modifier(
-            RATTACHEMENTS,
-            lambda d: d["rattachements"].append(
-                {
-                    "question": "education-1",
-                    "candidat": "bruno-demonstra",
-                    "option": "education-1-b",
-                    "mesure_id": "educ-classes",
-                }
-            ),
-        )
-        self.assertRefus("absente de la fiche bruno-demonstra", RATTACHEMENTS)
 
-    def test_rattachement_mesure_autre_theme_refuse(self):
-        self.modifier(
-            RATTACHEMENTS,
-            lambda d: d["rattachements"].append(
-                {
-                    "question": "travail-1",
-                    "candidat": "aline-fictiva",
-                    "option": "travail-1-a",
-                    "mesure_id": "eco-impot",
-                }
-            ),
-        )
-        self.assertRefus("du thème economie", RATTACHEMENTS)
+ANCIENNE = "---\naxes_statut: brouillon\nthemes: []\n"
 
-    def test_rattachement_option_speciale_refuse(self):
-        self.modifier(
-            RATTACHEMENTS,
-            lambda d: d["rattachements"][0].update(option="aucune"),
+
+class AncienFormat(Jeu):
+    def test_grille_seule_message_clair(self):
+        (self.dossier / BANQUE).unlink()
+        (self.dossier / POSITIONS).unlink()
+        (self.dossier / "quiz/grille.yaml").write_text(ANCIENNE, encoding="utf-8")
+        (self.dossier / "quiz/rattachements.yaml").write_text(
+            "---\nrattachements: []\n", encoding="utf-8"
         )
-        self.assertRefus("option « aucune » invalide", RATTACHEMENTS)
+        erreurs = {e.fichier: e.message for e in self.erreurs()}
+        self.assertEqual(
+            erreurs["quiz/grille.yaml"],
+            "grille ancien format, remplacée par la banque (quiz/banque.yaml)",
+        )
+        self.assertIn("remplacés par les positions", erreurs["quiz/rattachements.yaml"])
+        etat = presidentielle.charger(self.dossier)
+        self.assertIsNone(etat.banque)
+        # L'ancienne grille n'est plus lue : thèmes des mesures non vérifiés
+        self.assertIn(presidentielle.BANQUE_ABSENTE, erreurs[BANQUE])
+        self.assertEqual(len(etat.fiches), 4)
+
+    def test_grille_a_cote_de_la_banque_a_retirer(self):
+        (self.dossier / "quiz/grille.yaml").write_text(ANCIENNE, encoding="utf-8")
+        erreurs = self.erreurs()
+        self.assertEqual(len(erreurs), 1)
+        self.assertTrue(erreurs[0].message.endswith(presidentielle.ANCIEN_A_RETIRER))
+        self.assertIsNotNone(presidentielle.charger(self.dossier).banque)
 
 
 class Lecture(Jeu):
@@ -505,13 +634,14 @@ class Pieges(Jeu):
         journal = [e for e in erreurs if e.fichier == "journal.yaml"]
         self.assertEqual(len(journal), 1)
         self.assertIn("structure refusée", journal[0].message)
-        # Sans journal, le gel n'est plus prouvé : grille refusée, fiches servies
-        self.assertIsNone(presidentielle.charger(self.dossier).grille)
+        # Sans journal, le gel n'est plus prouvé : banque refusée, fiches servies
+        self.assertIsNone(presidentielle.charger(self.dossier).banque)
         self.assertEqual(len(presidentielle.charger(self.dossier).fiches), 4)
 
-    def test_grille_absente_sans_mesure_rien_a_signaler(self):
-        # Base réelle à ses débuts : ni grille ni mesure, aucun avertissement
-        (self.dossier / GRILLE).unlink()
+    def test_banque_absente_sans_mesure_rien_a_signaler(self):
+        # Base réelle à ses débuts : ni banque ni mesure, aucun avertissement
+        (self.dossier / BANQUE).unlink()
+        (self.dossier / POSITIONS).unlink()
         for fiche in (self.dossier / "candidats").glob("*.yaml"):
             fiche.unlink()
         self.assertEqual(self.erreurs(), [])
@@ -527,79 +657,107 @@ class Pieges(Jeu):
 
 class Gel(Jeu):
     def test_axes_geles_sans_gel_refuses(self):
-        self.modifier(GRILLE, lambda d: d.pop("gel"))
-        self.assertRefus("axes_statut gelee sans gel", GRILLE)
-        self.modifier(GRILLE, lambda d: d.update(axes_statut="validee"))
+        self.modifier(BANQUE, lambda d: d.pop("gel"))
+        self.assertRefus("axes gelés sans gel de la banque", BANQUE)
+
+        def valides(d):
+            for axe in d["axes"]:
+                axe["statut"] = "validee"
+
+        self.modifier(BANQUE, valides)
         self.assertValide()
 
-    def test_gel_sans_ligne_gel_grille_refuse(self):
+    def test_gel_avec_un_axe_non_gele_refuse(self):
+        self.modifier(BANQUE, lambda d: d["axes"][3].update(statut="validee"))
+        self.assertRefus("banque gelée avec des axes non gelés", BANQUE)
+
+    def test_gel_sans_ligne_gel_banque_refuse(self):
         self.modifier(
             "journal.yaml",
             lambda d: d.update(
-                entrees=[e for e in d["entrees"] if e["objet"] != "gel_grille"]
+                entrees=[e for e in d["entrees"] if e["objet"] != "gel_banque"]
             ),
         )
-        self.assertRefus("gel sans ligne gel_grille", GRILLE)
+        self.assertRefus("gel sans ligne gel_banque", BANQUE)
 
-    def test_gel_grille_empreinte_differente_refusee(self):
+    def test_gel_banque_empreinte_differente_refusee(self):
         def autre(d):
             for entree in d["entrees"]:
-                if entree["objet"] == "gel_grille":
+                if entree["objet"] == "gel_banque":
                     entree["empreinte"] = "sha256:" + "0" * 64
 
         self.modifier("journal.yaml", autre)
-        self.assertRefus("gel sans ligne gel_grille", GRILLE)
+        self.assertRefus("gel sans ligne gel_banque", BANQUE)
 
-    def test_gel_grille_sans_empreinte_refuse(self):
+    def test_gel_banque_sans_empreinte_refuse(self):
         def sans(d):
             for entree in d["entrees"]:
                 entree.pop("empreinte", None)
 
         self.modifier("journal.yaml", sans)
         erreurs = self.erreurs()
-        self.assertIn("gel_grille sans empreinte", erreurs[0].message)
+        self.assertIn("gel_banque sans empreinte", erreurs[0].message)
         self.assertEqual(erreurs[0].fichier, "journal.yaml")
 
-    def test_correction_datee_avant_le_gel_ignoree(self):
-        texte = "Comment changer l'impôt sur le revenu ?"
+    def test_anciennes_lignes_du_journal_lisibles(self):
+        # Journal d'une base passée par l'ancien quiz à grille fixe
         self.modifier(
-            GRILLE, lambda d: d["themes"][0]["questions"][0].update(enonce=texte)
+            "journal.yaml",
+            lambda d: d["entrees"].extend(
+                [
+                    {"date": "2026-11-01", "objet": "rattachement", "motif": "Ancien"},
+                    {
+                        "date": "2026-11-02",
+                        "objet": "gel_grille",
+                        "motif": "Ancien gel",
+                        "empreinte": "sha256:" + "1" * 64,
+                    },
+                ]
+            ),
         )
-        nouvelle = schema.empreinte_grille(
-            schema.Grille.model_validate(self.lire(GRILLE))
+        self.assertValide()
+
+    def test_correction_datee_avant_le_gel_ignoree(self):
+        texte = "Le barème de l'impôt sur le revenu devrait changer."
+        self.modifier(BANQUE, lambda d: d["propositions"][0].update(texte=texte))
+        nouvelle = schema.empreinte_banque(
+            schema.Banque.model_validate(self.lire(BANQUE))
         )
-        # Gel le 2026-11-20 : une correction du même jour ou d'avant ne compte pas
-        for date in ("2026-11-19", "2026-11-20"):
+        # Gel le 2026-11-20 : une correction antidatée ne compte pas ; une du jour même
+        # du gel, si (retouche juste après le gel)
+        for date, compte in (("2026-11-19", False), ("2026-11-20", True)):
             with self.subTest(date=date):
                 self.setUp()
                 self.modifier(
-                    GRILLE,
-                    lambda d: d["themes"][0]["questions"][0].update(enonce=texte),
+                    BANQUE, lambda d: d["propositions"][0].update(texte=texte)
                 )
                 self.modifier(
                     "journal.yaml",
                     lambda d, date=date: d["entrees"].append(
                         {
                             "date": date,
-                            "objet": "correction_grille",
-                            "motif": "Antidatée",
+                            "objet": "correction_banque",
+                            "motif": "Antidatée ou du jour du gel",
                             "empreinte": nouvelle,
                         }
                     ),
                 )
-                self.assertRefus("sans ligne de correction", GRILLE)
+                if compte:
+                    self.assertValide()
+                else:
+                    self.assertRefus("sans ligne de correction", BANQUE)
 
 
 class NomsInterdits(Jeu):
     def test_nom_d_une_fiche_ecartee_interdit(self):
-        # Fiche en défaut (statut inconnu) : son nom reste interdit dans la grille
+        # Fiche en défaut (statut inconnu) : son nom reste interdit dans la banque
         self.modifier(BRUNO, lambda d: d.update(statut="pressenti"))
-        self.grille_modifiee(
-            lambda d: d["themes"][0]["questions"][0].update(
-                enonce="Que propose Démonstra sur l'impôt ?"
+        self.banque_modifiee(
+            lambda d: d["propositions"][0].update(
+                texte="Ce que propose Démonstra sur l'impôt est juste."
             )
         )
-        messages = [e.message for e in self.erreurs() if e.fichier == GRILLE]
+        messages = [e.message for e in self.erreurs() if e.fichier == BANQUE]
         self.assertEqual(len(messages), 1)
         self.assertIn("nom de candidat ou de parti interdit", messages[0])
 
@@ -609,72 +767,72 @@ class NomsInterdits(Jeu):
             path.read_text(encoding="utf-8").replace("version: 1", "version: zero"),
             encoding="utf-8",
         )
-        self.grille_modifiee(
-            lambda d: d["themes"][0]["questions"][0].update(enonce="Comme BD ?")
+        self.banque_modifiee(
+            lambda d: d["propositions"][0].update(texte="Il faut faire comme BD.")
         )
         self.assertTrue(
             any(
                 "interdit (BD)" in e.message
                 for e in self.erreurs()
-                if e.fichier == GRILLE
+                if e.fichier == BANQUE
             )
         )
 
     def test_libelles_poles_et_mots_cles_controles(self):
         for champ, change in (
-            ("libellé", lambda d: d["themes"][0].update(libelle="Économie Fictiva")),
-            ("pôle A", lambda d: d["themes"][0]["axe"].update(pole_a="comme Fictorin")),
-            ("pôle B", lambda d: d["themes"][0]["axe"].update(pole_b="comme le MFV")),
-            ("mot-clé", lambda d: d["themes"][0]["mots_cles"].append("Exemplia")),
+            ("libellé", lambda d: d["axes"][0].update(libelle="Économie Fictiva")),
+            ("pôle A", lambda d: d["axes"][0].update(pole_a="comme Fictorin")),
+            ("pôle B", lambda d: d["axes"][0].update(pole_b="comme le MFV")),
+            ("mot-clé", lambda d: d["axes"][0]["mots_cles"].append("Exemplia")),
         ):
             with self.subTest(champ=champ):
                 self.setUp()
-                self.grille_modifiee(change)
-                self.assertRefus(f"thème economie, {champ}", GRILLE)
+                self.banque_modifiee(change)
+                self.assertRefus(f"axe economie, {champ}", BANQUE)
+                # Axe en défaut : toute la banque est refusée
+                self.assertIsNone(presidentielle.charger(self.dossier).banque)
 
     def test_prenom_seul_accepte_nom_de_famille_refuse(self):
         """Choix : seuls le nom complet, le nom de famille (dernier mot), les alias et
         les initiales sont interdits ; un prénom seul est un mot courant."""
         self.modifier(BRUNO, lambda d: d.update(nom_affiche="Marine Exemplaire"))
-        self.grille_modifiee(
-            lambda d: d["themes"][9]["questions"][0].update(
-                enonce="Quel rôle pour la Marine nationale en Europe ?"
+        self.banque_modifiee(
+            lambda d: d["propositions"][-1].update(
+                texte="La Marine nationale devrait coopérer davantage en Europe."
             )
         )
         self.assertValide()
-        self.grille_modifiee(
-            lambda d: d["themes"][9]["questions"][0].update(
-                enonce="Que veut Exemplaire pour l'Europe ?"
+        self.banque_modifiee(
+            lambda d: d["propositions"][-1].update(
+                texte="Ce que veut Exemplaire pour l'Europe est juste."
             )
         )
-        self.assertRefus("interdit (Exemplaire)", GRILLE)
+        self.assertRefus("interdit (Exemplaire)", BANQUE)
 
 
-class ThemesSansGrille(Jeu):
-    def test_grille_en_defaut_themes_relus(self):
-        # Grille en défaut mais lisible : ses thèmes servent encore à vérifier les mesures
-        self.modifier(
-            GRILLE, lambda d: d["themes"][0]["questions"][0].update(options=[])
-        )
+class ThemesSansBanque(Jeu):
+    def test_banque_en_defaut_themes_relus(self):
+        # Banque en défaut mais lisible : ses thèmes servent encore à vérifier les mesures
+        self.modifier(BANQUE, lambda d: d["propositions"][0].update(pole="mixte"))
         self.modifier(BRUNO, lambda d: d["mesures"][0].update(theme="theme-invente"))
         erreurs = self.erreurs()
         self.assertTrue(
             any(e.fichier == BRUNO and "theme-invente" in e.message for e in erreurs)
         )
 
-    def test_grille_absente_verification_signalee(self):
-        (self.dossier / GRILLE).unlink()
+    def test_banque_absente_verification_signalee(self):
+        (self.dossier / BANQUE).unlink()
         erreurs = self.erreurs()
         self.assertEqual(
             [(e.fichier, "non vérifiés" in e.message) for e in erreurs],
-            [(GRILLE, True)],
+            [(BANQUE, True)],
         )
         self.assertEqual(len(presidentielle.charger(self.dossier).fiches), 4)
 
 
 class ThemesHorsQuiz(Jeu):
     """Thèmes des fiches hors quiz (ADR 0016) : admis pour les mesures et les votes,
-    interdits dans la grille et dans un rattachement."""
+    interdits dans la banque et dans une position."""
 
     def test_mesures_hors_quiz_du_jeu_fictif_admises(self):
         self.assertValide()
@@ -682,8 +840,8 @@ class ThemesHorsQuiz(Jeu):
         themes = {m.theme for m in etat.fiches["aline-fictiva"].mesures}
         self.assertLessEqual(set(presidentielle.THEMES_HORS_QUIZ), themes)
         self.assertEqual(presidentielle.THEMES_HORS_QUIZ, ("culture", "solidarites"))
-        grille = {t.id for t in etat.grille.themes}
-        self.assertFalse(grille & set(presidentielle.THEMES_HORS_QUIZ))
+        banque = {a.theme for a in etat.banque.axes}
+        self.assertFalse(banque & set(presidentielle.THEMES_HORS_QUIZ))
 
     def test_vote_hors_quiz_admis(self):
         self.modifier(ALINE, lambda d: d["votes"][0].update(theme="solidarites"))
@@ -693,25 +851,22 @@ class ThemesHorsQuiz(Jeu):
         self.modifier(ALINE, lambda d: d["mesures"][0].update(theme="numerique"))
         self.assertRefus("thème « numerique » inconnu", ALINE)
 
-    def test_grille_avec_theme_hors_quiz_refusee(self):
-        def culture(data):
-            theme = data["themes"][-1]
-            ancien = theme["id"]
-            theme["id"] = "culture"
-            # Aucune mesure ni aucun rattachement sur l'ancien thème dans ce test
-            for question in theme["questions"]:
-                question["id"] = question["id"].replace(ancien, "culture")
-                for option in question["options"]:
-                    option["id"] = option["id"].replace(ancien, "culture")
+    def test_banque_avec_theme_hors_quiz_refusee(self):
+        ancien = self.lire(BANQUE)["axes"][-1]["theme"]
 
-        ancien = self.lire(GRILLE)["themes"][-1]["id"]
+        def culture(data):
+            data["axes"][-1]["theme"] = "culture"
+            for proposition in data["propositions"]:
+                if proposition["theme"] == ancien:
+                    proposition["theme"] = "culture"
+                    proposition["id"] = proposition["id"].replace(ancien, "culture")
+
+        # Aucune mesure ni aucune position sur l'ancien thème dans ce test
         self.modifier(
-            RATTACHEMENTS,
+            POSITIONS,
             lambda d: d.update(
-                rattachements=[
-                    r
-                    for r in d["rattachements"]
-                    if not r["question"].startswith(ancien)
+                positions=[
+                    p for p in d["positions"] if not p["proposition"].startswith(ancien)
                 ]
             ),
         )
@@ -724,32 +879,52 @@ class ThemesHorsQuiz(Jeu):
                     votes=[v for v in d.get("votes") or [] if v.get("theme") != ancien],
                 ),
             )
-        self.grille_modifiee(culture)
+        self.banque_modifiee(culture)
         erreurs = self.erreurs()
         self.assertIn(
-            "thème culture : thème des fiches hors quiz, interdit dans la grille",
-            [e.message for e in erreurs if e.fichier == GRILLE],
+            "axe culture : thème des fiches hors quiz, interdit",
+            [e.message for e in erreurs if e.fichier == BANQUE],
         )
-        self.assertIsNone(presidentielle.charger(self.dossier).grille)
+        self.assertIsNone(presidentielle.charger(self.dossier).banque)
 
-    def test_rattachement_mesure_hors_quiz_refuse(self):
+    def test_position_mesure_hors_quiz_admise(self):
+        # Mesure culture ou solidarites : peut justifier une position comme une autre
         self.modifier(
-            RATTACHEMENTS,
-            lambda d: d["rattachements"].append(
+            POSITIONS,
+            lambda d: d["positions"].extend(
+                [
+                    {
+                        "proposition": "immigration-001",
+                        "candidat": "aline-fictiva",
+                        "position": "pour",
+                        "mesure": "culture-musees",
+                    },
+                    {
+                        "proposition": "immigration-002",
+                        "candidat": "aline-fictiva",
+                        "position": "contre",
+                        "mesure": "solidarites-aidants",
+                    },
+                ]
+            ),
+        )
+        self.assertValide()
+        # Mesure d'un autre candidat : toujours refusée, quel que soit le thème
+        self.modifier(
+            POSITIONS,
+            lambda d: d["positions"].append(
                 {
-                    "question": "immigration-1",
-                    "candidat": "aline-fictiva",
-                    "option": "immigration-1-a",
-                    "mesure_id": "culture-musees",
+                    "proposition": "europe-001",
+                    "candidat": "bruno-demonstra",
+                    "position": "pour",
+                    "mesure": "culture-musees",
                 }
             ),
         )
-        self.assertRefus("du thème culture, hors quiz", RATTACHEMENTS)
+        self.assertRefus("absente de la fiche bruno-demonstra", POSITIONS)
 
-    def test_grille_en_defaut_mesures_hors_quiz_non_signalees(self):
-        self.modifier(
-            GRILLE, lambda d: d["themes"][0]["questions"][0].update(options=[])
-        )
+    def test_banque_en_defaut_mesures_hors_quiz_non_signalees(self):
+        self.modifier(BANQUE, lambda d: d["propositions"][0].update(pole="mixte"))
         erreurs = self.erreurs()
         self.assertTrue(erreurs)
         self.assertFalse(
@@ -853,6 +1028,41 @@ class RetraitsErreur(unittest.TestCase):
             with self.subTest(champs=champs):
                 with self.assertRaisesRegex(ValidationError, attendu):
                     schema.EntreeJournal.model_validate({**self.ENTREE, **champs})
+
+
+class ExplicationEtExemples(unittest.TestCase):
+    PROPOSITION = {
+        "id": "economie-001",
+        "theme": "economie",
+        "texte": "Le barème de l'impôt devrait changer.",
+        "pole": "a",
+    }
+
+    def test_exemples_toujours_en_paire(self):
+        p = schema.Proposition.model_validate(
+            {
+                **self.PROPOSITION,
+                "explication": "Le barème fixe la part prélevée.",
+                "exemples": {"partisans": "Un effet.", "opposants": "Une objection."},
+            }
+        )
+        self.assertEqual(p.exemples.opposants, "Une objection.")
+        with self.assertRaisesRegex(ValidationError, "opposants"):
+            schema.Proposition.model_validate(
+                {**self.PROPOSITION, "exemples": {"partisans": "Un effet."}}
+            )
+
+    def test_champs_absents_sans_effet_sur_l_empreinte(self):
+        banque = yaml.safe_load(
+            (DEMO / "quiz" / "banque.yaml").read_text(encoding="utf-8")
+        )
+        lue = schema.Banque.model_validate(banque)
+        self.assertEqual(schema.empreinte_banque(lue), banque["gel"]["empreinte"])
+        banque["propositions"][0]["explication"] = "Une explication."
+        modifiee = schema.Banque.model_validate(banque)
+        self.assertNotEqual(
+            schema.empreinte_banque(modifiee), banque["gel"]["empreinte"]
+        )
 
 
 class SchemasJson(unittest.TestCase):

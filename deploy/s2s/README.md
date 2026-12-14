@@ -611,8 +611,10 @@ docker run --rm --entrypoint python -v "$PWD/router:/router:ro" -w /router \
 ## Présidentielle 2027
 
 Page **Présidentielle 2027** du menu : fiches identiques des candidats (ordre tiré au
-sort à chaque visite), assistant qui ne répond que par des citations relues, quiz calculé
-dans le navigateur, page Méthode avec la règle de calcul et le journal. Aucune
+sort à chaque visite), assistant qui ne répond que par des citations relues, quiz
+dynamique calculé dans le navigateur (20 propositions tirées dans une banque, 2 par
+thème, approuvées ou non sur une échelle d'accord), page Méthode avec la règle de calcul
+et le journal. Aucune
 recommandation de vote. Décision : ADR 0016.
 
 - **Dépôt de données** : les vraies fiches vivent dans un dépôt git séparé, désigné par
@@ -621,9 +623,9 @@ recommandation de vote. Décision : ADR 0016.
   candidats inventés). Le dossier doit exister avant `docker compose up` ; son chemin
   ne doit contenir ni « : » ni « , » (refusé par `presidentielle.sh`).
 - **Outil de saisie** : `./presidentielle.sh <commande>` (`etat`, `source ajouter`,
-  `extraire`, `verifier`, `publier`, `restaurer`, `rattacher`, `index`,
-  `liste-officielle`, `phase entre-tours`, `surveillance`, `scrutins`, `votes`,
-  `textes reconstruire`, `source lecture`). Il écrit dans le dépôt de données
+  `extraire`, `verifier`, `publier`, `restaurer`, `position`, `banque`,
+  `quiz-relire`, `index`, `liste-officielle`, `phase entre-tours`, `surveillance`,
+  `scrutins`, `votes`, `textes reconstruire`, `source lecture`). Il écrit dans le dépôt de données
   seulement, ne lance jamais git et affiche la commande à lancer après relecture.
 - **Citations** : chaque citation est cherchée mot pour mot dans le texte de sa source
   (`textes/<empreinte>.txt`, jamais retouché par la comparaison ; réécrit seulement
@@ -647,11 +649,18 @@ recommandation de vote. Décision : ADR 0016.
   sont pas récupérables.
 - **Modèle** : `gemma4:e4b` seulement (liste blanche de `base.yaml`), jamais de repli ;
   pendant un appel vocal, l'assistant et l'extraction attendent.
+- **Quiz** : banque de propositions générales (`quiz/banque.yaml` : un axe par thème,
+  propositions sans nom ni chiffre) et positions des candidats (`quiz/positions.yaml` :
+  pour ou contre, par une mesure publiée de la fiche, de n'importe quel thème si la
+  citation est explicite sur le sujet de la proposition). Une proposition n'est tirée
+  que si au moins 2 candidats en lice sont « pour » et 1 « contre » (entre les tours :
+  les 2 qualifiés s'opposent). L'ancien quiz à grille fixe (`quiz/grille.yaml`,
+  `quiz/rattachements.yaml`) n'est plus lu : remplacé à la demande de l'utilisateur.
 - **Thèmes** : les 10 thèmes du quiz, plus `culture` et `solidarites`, thèmes des
-  fiches hors quiz (fiche, assistant, index, évolution ; ni question, ni rapport, ni
-  rattachement ; interdits dans la grille).
-- **Sans grille du quiz** : les mesures publiées restent visibles sous des thèmes
-  déduits ; le quiz affiche « La grille du quiz n'est pas encore publiée. ».
+  fiches hors quiz (fiche, assistant, index, évolution ; ni proposition ni rapport ;
+  interdits dans la banque ; une de leurs mesures peut justifier une position).
+- **Sans banque du quiz** : les mesures publiées restent visibles sous des thèmes
+  déduits ; le quiz affiche « La banque du quiz n'est pas encore publiée. ».
 - **Partage** : nginx limite `/api/presidentielle` à 60 requêtes par minute et par
   compte du tunnel (aucune limite en local).
 - **Calendrier** : liste officielle en mars 2027, entre-deux-tours vers le 22 avril

@@ -1,8 +1,7 @@
-// Sous-page Méthode : règles de neutralité, niveaux de source, règle de calcul du quiz
-// et ses quatre exemples (ceux de la spec, tels quels), thèmes des fiches (dont ceux
-// hors quiz), axes des thèmes, journal des
-// modifications (du plus récent au plus ancien), évolution des fiches et des programmes,
-// version de la base.
+// Sous-page Méthode : règles de neutralité, niveaux de source, quiz (banque de
+// propositions, tirage, règles anti-détection, calcul et exemples chiffrés), thèmes des
+// fiches (dont ceux hors quiz), axes des thèmes, journal des modifications (du plus
+// récent au plus ancien), évolution des fiches et des programmes, version de la base.
 import { Badge } from "@/components/ui/badge";
 import {
   Table,
@@ -14,7 +13,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 
-import { formatDate, NIVEAU_LABEL, NO_GRID, PAGE_TITLE } from "./labels";
+import { formatDate, NIVEAU_LABEL, NO_BANQUE, PAGE_TITLE } from "./labels";
 import { LoadState } from "./LoadState";
 import { BaseVersion, Notices } from "./Notices";
 import { Section } from "./Section";
@@ -25,12 +24,12 @@ import "./presidentielle.css";
 const RULES = [
   "Trois niveaux de source, affichés sur chaque citation : « officiel État », « document du candidat », « vote réel ». Sondages, projections et presse sont exclus.",
   "Les jeux de données associatifs servent seulement à repérer des documents ; chaque élément est revérifié sur la source primaire, jamais cité.",
-  "Deux natures de texte, signalées : « du candidat » (citations exactes) et « de la rédaction » (description, résumés, reformulations du quiz).",
+  "Deux natures de texte, signalées : « du candidat » (citations exactes) et « de la rédaction » (description, résumés, propositions du quiz).",
   "Même gabarit pour tous : mêmes thèmes, cinq lignes phares au plus, tirées des priorités annoncées par le candidat ; les manques sont affichés. L'ordre des candidats est tiré au sort à chaque visite.",
   "« Pas de position connue » n'est pas « contre » : un silence ne compte jamais.",
   "Méthode publique : la règle de calcul est affichée ici, avec des exemples chiffrés.",
   "Aucune recommandation de vote, ni dans les écrans ni dans les réponses.",
-  "Entre les deux tours, seuls les deux candidats qualifiés sont présentés ; une question du quiz compte dès que l'un des deux y a une position. Après le second tour, la base est figée : plus rien n'est publié, sauf une correction inscrite au journal.",
+  "Entre les deux tours, seuls les deux candidats qualifiés sont présentés ; une proposition du quiz n'est tirée que si les deux y ont une position et qu'elles s'opposent. Après le second tour, la base est figée : plus rien n'est publié, sauf une correction inscrite au journal.",
 ];
 
 const LEVELS = [
@@ -50,33 +49,61 @@ const LEVELS = [
   },
 ];
 
+const BANK = [
+  "Le quiz n'est pas un questionnaire fixe : c'est une banque de propositions générales, une phrase chacune, rangées dans les 10 thèmes du quiz. Vous dites si vous êtes d'accord ou non avec chacune.",
+  "Chaque candidat qui participe est « pour » ou « contre » une proposition, par une mesure citée de sa fiche ; sinon sa position est inconnue, et la proposition ne compte pas pour lui. La mesure peut venir d'un autre thème, si sa citation parle explicitement du sujet de la proposition : par exemple, défendre la « zéro artificialisation nette » (classée en écologie) vaut « contre » sur une proposition qui assouplit les règles de construction. « Contre » seulement quand la mesure dit explicitement l'inverse ; dans le doute, aucune position.",
+  "Tirage : à chaque nouveau tirage, votre navigateur choisit au hasard 40 propositions, 4 par thème, présentées thème par thème : l'ordre des thèmes et celui des propositions d'un thème sont tirés au sort. Si un thème en a moins de 4 utilisables, le tirage prend ce qui existe et complète dans les autres thèmes ; le rapport l'indique. Le tirage et vos réponses restent dans ce navigateur ; « Nouveau tirage » en propose d'autres.",
+  "Sous chaque proposition, une courte explication et deux exemples concrets, toujours en paire : un effet attendu par ceux qui la soutiennent, une objection de ceux qui s'y opposent. Mêmes règles que les propositions : aucun nom, aucun chiffre, relecture « devinette ».",
+  "« 10 propositions de plus », dans le rapport, ajoute à votre tirage 10 propositions utilisables pas encore tirées, 1 par thème si possible (complété dans les autres thèmes sinon), dans un ordre aléatoire ; vos réponses sont gardées, le questionnaire reprend sur les nouvelles et le rapport est recalculé sur l'ensemble. Le bouton est désactivé quand toutes les propositions utilisables ont été tirées.",
+];
+
+const ANTI_DETECTION = [
+  "Une proposition n'est tirée que si au moins 2 candidats en lice sont « pour » et au moins 1 est « contre », positions citées à l'appui. Sinon elle reste dans la banque, mais n'est jamais tirée ni montrée dans le rapport. Entre les deux tours, les deux qualifiés doivent y avoir une position, et des positions opposées.",
+  "Formulation générale : aucun nom de candidat, de parti ou de mouvement ni aucun chiffre (contrôlés à chaque vérification) ; slogans et dispositifs propres à un programme sont écartés à la relecture.",
+  "Relecture « devinette » : chaque proposition est relue par le modèle local, à la place d'un électeur de gauche puis de droite ; s'il devine à coup sûr le candidat derrière elle, elle est réécrite ou retirée.",
+];
+
 const CALCULATION = [
-  "Chaque question propose 3 à 5 options qui s'excluent, plus « aucune de ces propositions » et « sans avis ». Un candidat est rattaché à une option au plus, par une mesure citée ; sinon il est « pas de position connue ». Pas d'accord partiel.",
-  "Score d'un candidat = accords ÷ questions répondues où il a une position connue. « Sans avis » est exclu pour tous. « Aucune de ces propositions » compte comme un désaccord avec chaque candidat qui a une position.",
-  "Seuil : un pourcentage n'est affiché que s'il repose sur au moins 10 questions (la moitié de la grille). En dessous : « données insuffisantes (n questions) ».",
-  "Poids : 10 thèmes, 2 questions chacun, donc tous les thèmes pèsent autant.",
+  "Échelle d'accord : d'accord (+2), plutôt d'accord (+1), plutôt pas d'accord (−1), pas d'accord (−2). « Sans avis » est exclu du calcul pour tous les candidats.",
+  "Position d'un candidat : +2 s'il est « pour », −2 s'il est « contre ». Accord sur une proposition = 1 − |votre réponse − sa position| ÷ 4, de 0 (opposés) à 1 (identiques).",
+  "Proximité d'un candidat = moyenne de ces accords sur les propositions tirées que vous avez répondues et où il a une position, en pourcentage arrondi.",
+  "Seuil : un pourcentage n'est affiché que s'il repose sur au moins 5 propositions répondues (hors « sans avis ») où le candidat a une position, et toujours avec leur nombre : « sur n propositions ». En dessous : « position connue sur n propositions », et le détail par proposition reste consultable.",
+  "Poids : 4 propositions par thème, puis 1 de plus par thème à chaque « 10 propositions de plus », donc tous les thèmes pèsent autant. Exception : quand un thème n'a plus de proposition utilisable, sa place va à une proposition tirée au hasard parmi celles qui restent dans les autres thèmes.",
+  "Classement : le rapport range les candidats par proximité décroissante, sur l'ensemble des thèmes puis thème par thème ; les ex aequo restent dans l'ordre tiré au sort, et « Ordre tiré au sort » rétablit cet ordre. Par thème, un pourcentage n'est affiché qu'à partir de 2 propositions répondues où le candidat a une position.",
   "Les votes réels n'entrent pas dans le calcul, sinon les candidats sans mandat seraient désavantagés.",
-  "Barres à deux pôles, par thème : chaque option est placée vers un pôle de l'axe ou « mixte ». La partie colorée de la barre est la part de vos réponses vers le premier pôle de l'axe (affiché à gauche), une réponse « mixte » comptant pour moitié de chaque côté ; « sans avis » et « aucune de ces propositions » ne comptent dans aucun pôle. Les barres à deux pôles n'entrent pas dans le calcul de la proximité.",
+  "Barres à deux pôles, par thème : chaque proposition penche vers un pôle de l'axe. Être d'accord penche vers son pôle, ne pas l'être vers l'autre ; la partie colorée de la barre est la part de vos réponses vers le premier pôle de l'axe (affiché à gauche). « Sans avis » ne compte dans aucun pôle. Les barres n'entrent pas dans le calcul de la proximité et restent masquées tant que les axes ne sont pas gelés.",
 ];
 
 const EXAMPLES = [
   {
+    situation: "« D'accord » (+2) ; le candidat est « pour » (+2)",
+    resultat: "Accord 1 − 0 ÷ 4 = 1",
+  },
+  {
+    situation: "« Plutôt d'accord » (+1) ; le candidat est « pour » (+2)",
+    resultat: "Accord 1 − 1 ÷ 4 = 0,75",
+  },
+  {
+    situation: "« Plutôt pas d'accord » (−1) ; le candidat est « pour » (+2)",
+    resultat: "Accord 1 − 3 ÷ 4 = 0,25",
+  },
+  {
+    situation: "« Pas d'accord » (−2) ; le candidat est « pour » (+2)",
+    resultat: "Accord 0",
+  },
+  {
     situation:
-      "18 réponses (2 « sans avis ») ; A a une position sur 15, 9 accords",
-    resultat: "A : 60 %, « sur 15 questions »",
-  },
-  {
-    situation: "B a une position sur 6 questions répondues, 6 accords",
-    resultat: "B : « données insuffisantes (6 questions) », pas 100 %",
+      "A a une position sur 12 propositions répondues ; somme des accords 9",
+    resultat: "A : 75 %, « sur 12 propositions »",
   },
   {
     situation:
-      "« Aucune de ces propositions » ; A et C ont une position, B non",
-    resultat: "Désaccord pour A et C ; B inchangé",
+      "B a une position sur 4 propositions répondues, toutes en accord",
+    resultat: "B : « position connue sur 4 propositions », pas 100 %",
   },
   {
-    situation: "« Sans avis » sur une question",
-    resultat: "Question retirée du calcul de tous les candidats",
+    situation: "« Sans avis » sur une proposition",
+    resultat: "Proposition retirée du calcul de tous les candidats",
   },
 ];
 
@@ -91,14 +118,18 @@ const EVOLUTION = [
 
 const OBJET_LABEL: Record<string, string> = {
   fiche: "Fiche",
-  rattachement: "Rattachements du quiz",
-  gel_grille: "Gel de la grille",
-  correction_grille: "Correction de la grille",
+  position: "Position du quiz",
+  gel_banque: "Gel de la banque du quiz",
+  correction_banque: "Correction de la banque du quiz",
+  // Lignes de l'ancien quiz à grille fixe, gardées dans le journal
+  rattachement: "Rattachements du quiz (ancien format)",
+  gel_grille: "Gel de la grille (ancien format)",
+  correction_grille: "Correction de la grille (ancien format)",
   base: "Base",
 };
 
 const THEMES_NOTE =
-  "Les mesures de chaque fiche sont classées par thème, dans le même ordre pour tous. Les thèmes du quiz ont chacun deux questions et un axe. Les thèmes marqués « hors quiz » ci-dessous figurent sur les fiches, dans l'assistant et dans l'évolution, mais pas dans le quiz : aucune question, aucun axe, aucune place dans le rapport, pour que les dix thèmes du quiz gardent le même poids.";
+  "Les mesures de chaque fiche sont classées par thème, dans le même ordre pour tous. Les thèmes du quiz ont chacun un axe et leurs propositions dans la banque. Les thèmes marqués « hors quiz » ci-dessous figurent sur les fiches, dans l'assistant et dans l'évolution, mais pas dans le quiz : aucune proposition, aucun axe, aucune place dans le rapport, pour que les dix thèmes du quiz gardent le même poids.";
 
 function Themes({ base }: { base: BasePubliee }) {
   return (
@@ -129,7 +160,7 @@ function Themes({ base }: { base: BasePubliee }) {
 
 function Axes({ base }: { base: BasePubliee }) {
   const frozen = base.axes_statut === "gelee";
-  // Thèmes déduits des mesures (grille absente) et thèmes hors quiz : sans axe, non
+  // Thèmes déduits des mesures (banque absente) et thèmes hors quiz : sans axe, non
   // listés ici
   const axes = base.themes.flatMap((theme) =>
     theme.axe ? [{ theme, axe: theme.axe }] : [],
@@ -138,12 +169,11 @@ function Axes({ base }: { base: BasePubliee }) {
     <Section data-methode="axes" title="Axes des thèmes">
       <p className="presidentielle-note">
         {frozen ? (
-          "Grille des axes validée et gelée : un axe par thème, avec ses deux pôles définis par écrit."
+          "Axes validés et gelés avec la banque : un axe par thème, avec ses deux pôles définis par écrit."
         ) : (
           <>
-            <Badge variant="outline">en préparation</Badge> La grille des axes
-            n'est pas encore gelée ; les barres du quiz restent masquées
-            jusque-là.
+            <Badge variant="outline">en préparation</Badge> Les axes ne sont pas
+            encore gelés ; les barres du quiz restent masquées jusque-là.
           </>
         )}
       </p>
@@ -160,7 +190,7 @@ function Axes({ base }: { base: BasePubliee }) {
           className="presidentielle-manque"
           data-testid="presidentielle-sans-axes"
         >
-          {NO_GRID}
+          {NO_BANQUE}
         </p>
       )}
     </Section>
@@ -221,6 +251,23 @@ export function MethodPage() {
             <li>
               <strong>Exclus</strong> : sondages, projections et presse.
             </li>
+          </ul>
+        </Section>
+        <Section data-methode="banque" title="Banque et tirage du quiz">
+          <ul className="presidentielle-liste list-disc">
+            {BANK.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </Section>
+        <Section
+          data-methode="anti-detection"
+          title="Règles contre la détection du candidat"
+        >
+          <ul className="presidentielle-liste list-disc">
+            {ANTI_DETECTION.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
           </ul>
         </Section>
         <Section data-methode="calcul" title="Règle de calcul du quiz">

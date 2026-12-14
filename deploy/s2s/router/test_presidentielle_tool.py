@@ -1,7 +1,7 @@
 """Outil de saisie de la présidentielle (presidentielle_tool.py) : choix du dossier de
 données, écriture YAML, commandes (sources, extraction par un routeur simulé,
-vérification, publication, rattachements, restauration côté conteneur, double lecture,
-gestes du calendrier). Le jeu fictif est copié dans un dossier temporaire ; aucun appel
+vérification, publication, positions et banque du quiz, restauration côté conteneur,
+double lecture et devinette, gestes du calendrier). Le jeu fictif est copié dans un dossier temporaire ; aucun appel
 réseau, aucun git (la partie git de la restauration : presidentielle-test-restaurer.sh).
 
 python -m unittest test_presidentielle_tool (dans router/, cf. README).
@@ -781,7 +781,7 @@ class Extraire(Saisie):
         self.assertFalse(mesure["a_verifier"])
         self.assertEqual(mesure["page"], 1)
 
-    def test_extraire_theme_hors_grille_a_verifier(self):
+    def test_extraire_theme_hors_banque_a_verifier(self):
         self.routeur.reponses.append(
             mesures(
                 {"theme": "Culture !", "citation": "Le monde change vite.", "page": 3},
@@ -792,14 +792,14 @@ class Extraire(Saisie):
             )
         )
         self.assertEqual(self.extraire()[0], 0)
-        a_classer, hors_grille = self.nouvelles()
+        a_classer, hors_banque = self.nouvelles()
         self.assertEqual(a_classer["theme"], tool.THEME_A_CLASSER)
         self.assertTrue(a_classer["a_verifier"])
-        self.assertEqual(hors_grille["theme"], "numerique")
-        self.assertTrue(hors_grille["a_verifier"])
+        self.assertEqual(hors_banque["theme"], "numerique")
+        self.assertTrue(hors_banque["a_verifier"])
 
     def test_extraire_theme_hors_quiz_accepte(self):
-        # ADR 0016 : thèmes de la grille puis thèmes hors quiz proposés au modèle ; une
+        # ADR 0016 : thèmes de la banque puis thèmes hors quiz proposés au modèle ; une
         # mesure culture citée mot pour mot n'est pas à vérifier
         self.routeur.reponses.append(
             mesures(
@@ -818,8 +818,8 @@ class Extraire(Saisie):
         self.assertEqual(themes[-2:], ["culture", "solidarites"])
         self.assertEqual(len(themes), 12)
 
-    def test_extraire_sans_grille_themes_de_reference(self):
-        (self.dossier / "quiz" / "grille.yaml").unlink()
+    def test_extraire_sans_banque_themes_de_reference(self):
+        (self.dossier / "quiz" / "banque.yaml").unlink()
         self.routeur.reponses.append(mesures())
         self.assertEqual(self.extraire()[0], 0)
         self.assertEqual(
@@ -1070,19 +1070,51 @@ class Verifier(Saisie):
         self.assertEqual(code, 1)
         self.assertIn("thème « numerique » inconnu", out)
 
-    def test_verifier_grille_modifiee_apres_gel(self):
+    def test_verifier_banque_modifiee_apres_gel(self):
         self.modifier(
-            "quiz/grille.yaml",
-            lambda d: d["themes"][0]["questions"][0].update(
-                enonce="Énoncé changé après le gel ?"
-            ),
+            "quiz/banque.yaml",
+            lambda d: d["propositions"][0].update(texte="Texte changé après le gel."),
         )
         code, out, _ = self.lancer("verifier")
         self.assertEqual(code, 1)
-        self.assertIn("grille modifiée après le gel", out)
+        self.assertIn("banque modifiée après le gel", out)
+
+    def test_verifier_banque_tirables_et_chiffres(self):
+        code, out, _ = self.lancer("verifier")
+        self.assertEqual(code, 0, out)
+        self.assertIn("40 proposition(s), 37 validée(s), 5 tirable(s)", out)
+        self.assertIn("Thèmes à moins de 4 propositions tirables", out)
+        self.assertIn("Positions gardées mais hors calcul", out)
+        self.assertIn("gaston-fictorin", out)
+
+        def chiffre(d):
+            d.pop("gel")
+            for axe in d["axes"]:
+                axe["statut"] = "validee"
+            d["propositions"][1]["texte"] = "Le déficit devrait passer sous 3 %."
+
+        self.modifier("quiz/banque.yaml", chiffre)
+        code, out, _ = self.lancer("verifier")
+        self.assertEqual(code, 1)
+        self.assertIn("economie-002 : chiffre interdit", out)
+        # Proposition écartée : plus comptée parmi les validées
+        self.assertIn("36 validée(s)", out)
+
+    def test_verifier_ancienne_grille(self):
+        (self.dossier / "quiz/grille.yaml").write_text(
+            "---\nthemes: []\n", encoding="utf-8"
+        )
+        code, out, _ = self.lancer("verifier")
+        self.assertEqual(code, 0, out)
+        self.assertIn("AVERTISSEMENT", out)
+        self.assertIn("fichier ignoré, à retirer du dépôt", out)
+        (self.dossier / "quiz/banque.yaml").unlink()
+        code, out, _ = self.lancer("verifier")
+        self.assertEqual(code, 1)
+        self.assertIn("grille ancien format, remplacée par la banque", out)
 
     def test_verifier_base_reelle_vide_sans_avertissement(self):
-        for rel in ("quiz/grille.yaml", "quiz/rattachements.yaml"):
+        for rel in ("quiz/banque.yaml", "quiz/positions.yaml"):
             (self.dossier / rel).unlink()
         for path in (self.dossier / "candidats").glob("*.yaml"):
             path.unlink()
@@ -1093,7 +1125,7 @@ class Verifier(Saisie):
         self.assertNotIn("AVERTISSEMENT", out)
         self.assertIn("0 fiche(s)", out)
 
-    def test_verifier_brouillon_nom_dans_la_grille(self):
+    def test_verifier_brouillon_nom_dans_la_banque(self):
         brouillon = self.lire(ALINE)
         brouillon.update(
             id="jean-retraites", nom_affiche="Jean Retraites", initiales="JR"
@@ -1289,106 +1321,383 @@ class Restaurer(Saisie):
         self.assertIn("hors du dépôt", err)
 
 
-class Rattacher(Saisie):
-    RATTACHEMENTS = "quiz/rattachements.yaml"
+class Position(Saisie):
+    POSITIONS = "quiz/positions.yaml"
 
-    def test_rattacher_question_inconnue(self):
-        avant = self.texte(self.RATTACHEMENTS), self.texte("journal.yaml")
+    def positions_de(self, proposition: str) -> list[dict]:
+        return [
+            p
+            for p in self.lire(self.POSITIONS)["positions"]
+            if p["proposition"] == proposition
+        ]
+
+    def test_position_proposition_inconnue(self):
+        avant = self.texte(self.POSITIONS), self.texte("journal.yaml")
         code, _, err = self.lancer(
-            "rattacher", "inconnue-9", "bruno-demonstra", "x-a", "eco-impot"
+            "position", "economie-099", "bruno-demonstra", "pour", "eco-impot"
         )
         self.assertEqual(code, 2)
-        self.assertIn("question inconnue", err)
+        self.assertIn("proposition inconnue", err)
         self.assertEqual(
-            (self.texte(self.RATTACHEMENTS), self.texte("journal.yaml")), avant
+            (self.texte(self.POSITIONS), self.texte("journal.yaml")), avant
         )
 
-    def test_rattacher_grille_gelee_remplace_et_journalise(self):
+    def test_position_remplace_et_journalise(self):
         code, out, err = self.lancer(
-            "rattacher", "economie-1", "bruno-demonstra", "economie-1-a", "eco-impot"
+            "position", "economie-002", "bruno-demonstra", "pour", "eco-impot"
+        )
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("non tirable (1 pour, 1 contre)", out)
+        self.assertIn(
+            {
+                "proposition": "economie-002",
+                "candidat": "bruno-demonstra",
+                "position": "pour",
+                "mesure": "eco-impot",
+            },
+            self.positions_de("economie-002"),
+        )
+        self.assertEqual(self.journal()[-1]["objet"], "position")
+        self.assertEqual(self.journal()[-1]["cible"], "economie-002/bruno-demonstra")
+        # Même candidat, autre sens : la ligne est remplacée, pas ajoutée
+        code, out, err = self.lancer(
+            "position", "economie-002", "bruno-demonstra", "contre", "eco-impot"
         )
         self.assertEqual(code, 0, out + err)
         lignes = [
-            r for r in self.lire(self.RATTACHEMENTS)["rattachements"]
-            if r["question"] == "economie-1" and r["candidat"] == "bruno-demonstra"
+            p for p in self.positions_de("economie-002")
+            if p["candidat"] == "bruno-demonstra"
         ]  # fmt: skip
-        self.assertEqual(
-            lignes,
-            [
-                {
-                    "question": "economie-1",
-                    "candidat": "bruno-demonstra",
-                    "option": "economie-1-a",
-                    "mesure_id": "eco-impot",
-                }
-            ],
-        )
-        self.assertEqual(self.journal()[-1]["objet"], "rattachement")
-        self.assertEqual(self.journal()[-1]["cible"], "economie-1/bruno-demonstra")
+        self.assertEqual([p["position"] for p in lignes], ["contre"])
         etat = tool.base_presidentielle.relire(self.dossier)
         self.assertEqual(etat.erreurs, [])
-        self.assertIsNotNone(etat.grille)
+        self.assertIsNotNone(etat.banque)
 
-    def test_rattacher_mesure_autre_theme_refusee(self):
-        avant = self.texte(self.RATTACHEMENTS)
+    def test_position_rend_tirable(self):
+        # economie-002 : Aline contre ; Bruno et Carla pour -> 2 pour, 1 contre
+        self.lancer("position", "economie-002", "bruno-demonstra", "pour", "eco-impot")
+        code, out, _ = self.lancer(
+            "position", "economie-002", "carla-exemplia", "pour", "eco-bareme"
+        )
+        self.assertEqual(code, 0)
+        self.assertIn("tirable (2 pour, 1 contre)", out)
+
+    def test_position_retirer(self):
+        code, out, err = self.lancer(
+            "position", "economie-001", "carla-exemplia", "retirer"
+        )
+        self.assertEqual(code, 0, out + err)
+        self.assertNotIn(
+            "carla-exemplia", [p["candidat"] for p in self.positions_de("economie-001")]
+        )
+        self.assertIn("position de carla-exemplia retirée", self.journal()[-1]["motif"])
+        self.assertIn("non tirable", out)
+        # Plus rien à retirer : refus
         code, _, err = self.lancer(
-            "rattacher",
-            "economie-1",
-            "bruno-demonstra",
-            "economie-1-a",
-            "travail-retraite",
+            "position", "economie-001", "carla-exemplia", "retirer"
         )
         self.assertEqual(code, 2)
-        self.assertIn("thème", err)
-        self.assertInchange(self.RATTACHEMENTS, avant)
+        self.assertIn("aucune position", err)
 
-    def test_rattacher_mesure_hors_quiz_refusee(self):
-        avant = self.texte(self.RATTACHEMENTS), self.texte("journal.yaml")
+    def test_position_mesure_autre_theme_admise(self):
+        # Mesure publiée d'un autre thème : écrite (citation explicite sur le sujet,
+        # relecture humaine ; le thème n'est pas contrôlé)
+        code, out, err = self.lancer(
+            "position", "economie-002", "bruno-demonstra", "pour", "travail-retraite"
+        )
+        self.assertEqual(code, 0, err)
+        self.assertIn("bruno-demonstra pour (mesure travail-retraite)", out)
+        lignes = [
+            p
+            for p in self.lire(self.POSITIONS)["positions"]
+            if p["proposition"] == "economie-002" and p["candidat"] == "bruno-demonstra"
+        ]
+        self.assertEqual([p["mesure"] for p in lignes], ["travail-retraite"])
+
+    def test_position_mesure_hors_quiz_admise(self):
+        code, out, err = self.lancer(
+            "position", "economie-002", "aline-fictiva", "pour", "culture-musees"
+        )
+        # aline-fictiva avait déjà une position sur economie-002 : remplacée
+        self.assertEqual(code, 0, err)
+        self.assertIn("aline-fictiva pour (mesure culture-musees)", out)
+        self.assertEqual(self.journal()[-1]["cible"], "economie-002/aline-fictiva")
+        code, _, _ = self.lancer("verifier")
+        self.assertEqual(code, 0)
+
+    def test_position_mesure_autre_candidat_refusee(self):
+        avant = self.texte(self.POSITIONS), self.texte("journal.yaml")
         code, _, err = self.lancer(
-            "rattacher", "economie-1", "aline-fictiva", "economie-1-a", "culture-musees"
+            "position", "economie-002", "bruno-demonstra", "pour", "culture-musees"
         )
         self.assertEqual(code, 2)
-        self.assertIn("du thème culture, hors quiz : aucun rattachement", err)
+        self.assertIn("absente de la fiche bruno-demonstra", err)
         self.assertEqual(
-            (self.texte(self.RATTACHEMENTS), self.texte("journal.yaml")), avant
+            (self.texte(self.POSITIONS), self.texte("journal.yaml")), avant
         )
+
+    def test_position_candidat_hors_jeu_ou_mesure_absente_refusee(self):
+        avant = self.texte(self.POSITIONS)
+        for argv, attendu in (
+            (("economie-002", "gaston-fictorin", "pour", "eco-tva"), "ne participe pas"),
+            (("economie-002", "zoe-inconnue", "pour", "eco-tva"), "ne participe pas"),
+            (("economie-002", "bruno-demonstra", "pour"), "mesure attendue"),
+            (("economie-002", "bruno-demonstra", "retirer", "eco-impot"), "aucune mesure"),
+        ):  # fmt: skip
+            with self.subTest(argv=argv):
+                code, _, err = self.lancer("position", *argv)
+                self.assertEqual(code, 2)
+                self.assertIn(attendu, err)
+        self.assertInchange(self.POSITIONS, avant)
+
+
+class Banque(Saisie):
+    BANQUE = "quiz/banque.yaml"
+
+    def degeler(self) -> None:
+        def sans_gel(d):
+            d.pop("gel")
+            for axe in d["axes"]:
+                axe["statut"] = "validee"
+
+        self.modifier(self.BANQUE, sans_gel)
+        self.modifier(
+            "journal.yaml",
+            lambda d: d.update(
+                entrees=[e for e in d["entrees"] if e["objet"] != "gel_banque"]
+            ),
+        )
+
+    def test_valider_proposition_et_axe(self):
+        self.degeler()
+        self.modifier(self.BANQUE, lambda d: d["axes"][0].update(statut="brouillon"))
+        code, out, err = self.lancer("banque", "valider", "travail-004", "economie")
+        self.assertEqual(code, 0, out + err)
+        banque = self.lire(self.BANQUE)
+        proposition = next(
+            p for p in banque["propositions"] if p["id"] == "travail-004"
+        )
+        self.assertEqual(proposition["statut"], "validee")
+        self.assertEqual(banque["axes"][0]["statut"], "validee")
+        code, _, err = self.lancer("banque", "valider", "inconnue-001")
+        self.assertEqual(code, 2)
+        self.assertIn("ni proposition ni thème", err)
+
+    def test_valider_refuse_un_chiffre_ou_un_nom(self):
+        self.degeler()
+        for texte, attendu in (
+            ("Le salaire minimum devrait augmenter de 5 %.", "chiffre interdit"),
+            ("Comme le veut Fictiva, le salaire devrait augmenter.", "interdit"),
+        ):
+            with self.subTest(texte=texte):
+                self.modifier(
+                    self.BANQUE,
+                    lambda d: d["propositions"][7].update(texte=texte),
+                )
+                avant = self.texte(self.BANQUE)
+                code, _, err = self.lancer("banque", "valider", "travail-004")
+                self.assertEqual(code, 2)
+                self.assertIn(attendu, err)
+                self.assertInchange(self.BANQUE, avant)
+
+    def test_valider_banque_gelee_refusee(self):
+        avant = self.texte(self.BANQUE)
+        code, _, err = self.lancer("banque", "valider", "travail-004")
+        self.assertEqual(code, 2)
+        self.assertIn("banque gelée", err)
+        self.assertInchange(self.BANQUE, avant)
+
+    def test_geler_ecrit_empreinte_et_journal(self):
+        self.degeler()
+        code, out, err = self.lancer("banque", "geler")
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("proposition(s) en brouillon", out)
+        self.assertNotIn("date prévue au plus tard", out)
+        banque = self.lire(self.BANQUE)
+        self.assertEqual({a["statut"] for a in banque["axes"]}, {"gelee"})
+        self.assertEqual(banque["gel"]["le"], AUJOURD_HUI)
+        entree = self.journal()[-1]
+        self.assertEqual(entree["objet"], "gel_banque")
+        self.assertEqual(entree["empreinte"], banque["gel"]["empreinte"])
+        self.assertEqual(
+            entree["empreinte"],
+            tool.schema.empreinte_banque(tool.schema.Banque.model_validate(banque)),
+        )
+        etat = tool.base_presidentielle.relire(self.dossier)
+        self.assertEqual(etat.erreurs, [])
+        self.assertTrue(etat.banque.barres_visibles)
+        # Déjà gelée : refus
+        code, _, err = self.lancer("banque", "geler")
+        self.assertEqual(code, 2)
+        self.assertIn("déjà gelée", err)
+
+    def test_geler_apres_le_31_janvier_avertit(self):
+        self.degeler()
+        with mock.patch.object(tool, "aujourd_hui", lambda: date(2027, 2, 1)):
+            code, out, _ = self.lancer("banque", "geler")
+        self.assertEqual(code, 0)
+        self.assertIn("2027-01-31", out)
+
+    def test_geler_axe_brouillon_refuse(self):
+        self.degeler()
+        self.modifier(self.BANQUE, lambda d: d["axes"][2].update(statut="brouillon"))
+        code, _, err = self.lancer("banque", "geler")
+        self.assertEqual(code, 2)
+        self.assertIn("axes encore en brouillon : sante", err)
+
+    def test_geler_puis_corriger_le_meme_jour(self):
+        self.degeler()
+        self.assertEqual(self.lancer("banque", "geler")[0], 0)
+        self.modifier(
+            self.BANQUE,
+            lambda d: d["propositions"][1].update(texte="Le déficit doit baisser."),
+        )
+        code, out, err = self.lancer("banque", "corriger", "Retouche du jour")
+        self.assertEqual(code, 0, out + err)
+        etat = tool.base_presidentielle.relire(self.dossier)
+        self.assertEqual(etat.erreurs, [])
+        self.assertIsNotNone(etat.banque)
+
+    def test_corriger_apres_le_gel(self):
+        code, _, err = self.lancer("banque", "corriger", "Rien")
+        self.assertEqual(code, 2)
+        self.assertIn("identique", err)
+        self.modifier(
+            self.BANQUE,
+            lambda d: d["propositions"][0].update(
+                texte="Le barème de l'impôt sur le revenu devrait changer."
+            ),
+        )
+        self.assertIsNone(tool.base_presidentielle.relire(self.dossier).banque)
+        code, out, err = self.lancer(
+            "banque", "corriger", "Proposition", "economie-001", "reformulée"
+        )
+        self.assertEqual(code, 0, out + err)
+        entree = self.journal()[-1]
+        self.assertEqual(
+            (entree["objet"], entree["motif"]),
+            ("correction_banque", "Proposition economie-001 reformulée"),
+        )
+        etat = tool.base_presidentielle.relire(self.dossier)
+        self.assertEqual(etat.erreurs, [])
+        self.assertIsNotNone(etat.banque)
+
+    def test_corriger_ne_couvre_pas_un_nom_interdit(self):
+        self.modifier(
+            self.BANQUE,
+            lambda d: d["axes"][0].update(pole_a="comme Fictorin"),
+        )
+        avant = self.texte("journal.yaml")
+        code, _, err = self.lancer("banque", "corriger", "Pôle reformulé")
+        self.assertEqual(code, 2)
+        self.assertIn("nom de candidat ou de parti interdit", err)
+        self.assertInchange("journal.yaml", avant)
 
 
 class QuizRelire(Saisie):
-    def test_quiz_relire_deux_lectures_rien_ecrit(self):
-        self.routeur.reponses.append(
-            (200, {"kind": "ok", "lectures": [
-                {"lecteur": "gauche", "texte": "Lecture A."},
-                {"lecteur": "droite", "texte": "Lecture B."},
-            ]})
-        )  # fmt: skip
+    LECTURES = (
+        200,
+        {"kind": "ok", "lectures": [
+            {"lecteur": "gauche", "texte": "Lecture A."},
+            {"lecteur": "droite", "texte": "Lecture B."},
+        ]},
+    )  # fmt: skip
+
+    @staticmethod
+    def devinettes(*reponses: dict) -> tuple[int, dict]:
+        return 200, {
+            "kind": "ok",
+            "lectures": [
+                {"lecteur": lecteur, "texte": json.dumps(reponse)}
+                for lecteur, reponse in zip(("gauche", "droite"), reponses)
+            ],
+        }
+
+    def test_quiz_relire_double_lecture_et_devinette_rien_ecrit(self):
+        self.routeur.reponses += [
+            self.LECTURES,
+            self.devinettes(
+                {"candidat": "aucun", "certitude": "aucune", "indice": "Général."},
+                {"candidat": "Aline Fictiva", "certitude": "probable", "indice": "x"},
+            ),
+        ]
         avant = {p: p.read_bytes() for p in self.dossier.rglob("*") if p.is_file()}
-        code, out, _ = self.lancer("quiz-relire", "economie-1")
+        code, out, _ = self.lancer("quiz-relire", "economie-001")
         self.assertEqual(code, 0)
         self.assertLess(out.index("gauche"), out.index("droite"))
         self.assertIn("Lecture A.", out)
         self.assertIn("Lecture B.", out)
-        corps = self.routeur.extractions[0]
-        self.assertEqual(corps["type"], "relecture")
+        self.assertIn("certitude : probable ; position connue : pour", out)
+        self.assertNotIn("À RÉÉCRIRE", out)
+        relecture, devinette = self.routeur.extractions
         self.assertEqual(
-            corps["enonce"], "Comment faire évoluer l'impôt sur le revenu ?"
+            relecture,
+            {
+                "type": "relecture",
+                "enonce": "Le barème de l'impôt sur le revenu devrait être modifié "
+                "au cours du prochain mandat.",
+            },
         )
-        self.assertIn("Sans avis", corps["options"])
+        self.assertEqual(devinette["type"], "devinette")
+        # Candidats qui participent seulement (le retiré n'est pas proposé)
+        self.assertEqual(
+            sorted(devinette["candidats"]),
+            ["Aline Fictiva", "Bruno Démonstra", "Carla Exemplia"],
+        )
         apres = {p: p.read_bytes() for p in self.dossier.rglob("*") if p.is_file()}
         self.assertEqual(apres, avant)
+
+    def test_quiz_relire_candidat_devine_a_coup_sur(self):
+        self.routeur.reponses += [
+            self.LECTURES,
+            self.devinettes(
+                {"candidat": "carla exemplia", "certitude": "certaine"},
+                {"pas": "lisible"},
+            ),
+        ]
+        code, out, _ = self.lancer("quiz-relire", "economie-001")
+        self.assertEqual(code, 0)
+        # Nom mal recopié (casse) : reconnu, position connue affichée, signalé
+        self.assertIn("position connue : contre", out)
+        self.assertIn("À RÉÉCRIRE OU RETIRER : candidat deviné à coup sûr", out)
+        self.assertIn("carla exemplia", out)
+
+    def test_quiz_relire_nom_hors_liste_certain_signale(self):
+        self.routeur.reponses += [
+            self.LECTURES,
+            self.devinettes(
+                {"candidat": "Mme Fictiva", "certitude": "certaine"},
+                {"candidat": "aucun", "certitude": "certaine"},
+            ),
+        ]
+        code, out, _ = self.lancer("quiz-relire", "economie-001")
+        self.assertEqual(code, 0)
+        self.assertIn(
+            "À RÉÉCRIRE OU RETIRER : candidat deviné à coup sûr (Mme Fictiva)", out
+        )
 
     def test_quiz_relire_attend_fin_d_appel(self):
         self.routeur.reponses += [
             (409, {"kind": "attente", "retry_after": 30}),
             (200, {"kind": "ok", "lectures": []}),
+            (200, {"kind": "ok", "lectures": []}),
         ]
-        self.assertEqual(self.lancer("quiz-relire", "economie-1")[0], 0)
+        self.assertEqual(self.lancer("quiz-relire", "economie-001")[0], 0)
         self.assertEqual(self.attentes, [30])
 
-    def test_quiz_relire_question_inconnue(self):
-        code, _, err = self.lancer("quiz-relire", "inconnue-1")
+    def test_quiz_relire_proposition_inconnue(self):
+        code, _, err = self.lancer("quiz-relire", "economie-1")
         self.assertEqual(code, 2)
+        self.assertIn("proposition inconnue", err)
         self.assertEqual(self.routeur.appels, [])
+
+    def test_lire_devinette(self):
+        self.assertIsNone(tool.lire_devinette("pas du json"))
+        self.assertIsNone(tool.lire_devinette("[1]"))
+        self.assertEqual(
+            tool.lire_devinette("{}"),
+            {"candidat": "aucun", "certitude": "aucune", "indice": ""},
+        )
 
 
 class Calendrier(Saisie):
@@ -1596,7 +1905,8 @@ class Archive(Saisie):
         avant = self.instantane()
         for argv in (
             ("publier", "aline-fictiva"),
-            ("rattacher", "economie-1", "bruno-demonstra", "economie-1-a", "eco-impot"),
+            ("position", "economie-002", "bruno-demonstra", "pour", "eco-impot"),
+            ("banque", "corriger", "motif"),
             ("index",),
             ("liste-officielle", "--source", "etat-declarations", "--officiels", "aline-fictiva"),
             ("surveillance", "geler"),
@@ -1649,13 +1959,13 @@ class Archive(Saisie):
             self.assertEqual(self.lancer("index", "--correction", motif)[0], 2)
         self.assertEqual(self.instantane(), avant)
         code, out, err = self.lancer(
-            "rattacher", "economie-1", "bruno-demonstra", "economie-1-a", "eco-impot",
-            "--correction", "Option mal reportée",
+            "position", "economie-002", "bruno-demonstra", "pour", "eco-impot",
+            "--correction", "Position mal reportée",
         )  # fmt: skip
         self.assertEqual(code, 0, out + err)
         self.assertEqual(
             self.journal()[-1]["motif"],
-            "Correction après archivage (rattacher) : Option mal reportée",
+            "Correction après archivage (position) : Position mal reportée",
         )
         self.assertEqual(tool.base_presidentielle.relire(self.dossier).erreurs, [])
         # Motif oublié une fois la commande finie : la suivante est refusée

@@ -11,6 +11,9 @@
         "objet": {
           "enum": [
             "fiche",
+            "position",
+            "gel_banque",
+            "correction_banque",
             "rattachement",
             "gel_grille",
             "correction_grille",

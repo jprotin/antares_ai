@@ -26,16 +26,27 @@ Commandes :
   tranche, par la route POST /api/presidentielle/extraire du routeur en service (liste
   blanche du modèle, attente pendant un appel vocal) ; connections.json n'est jamais lu ;
 - verifier [fichier] : schéma, citations mot pour mot (au besoin à cheval sur des sauts
-  de page, cf. presidentielle_common.texte_de_controle), noms interdits, couverture et
-  équilibre du quiz, gel de la grille (règle 6) ; code 1 si erreur ;
+  de page, cf. presidentielle_common.texte_de_controle), banque du quiz (noms interdits,
+  aucun chiffre dans une proposition, gel, règle 6) et positions, propositions tirables
+  et équilibre ; code 1 si erreur ;
 - publier <candidat> : brouillon vérifié -> candidats/, version + 1, journal, index ;
   copie figée de la version dans historique/<candidat>/v<N>.yaml (vue « Évolution »),
   comme pour restaurer et liste-officielle ;
-- rattacher <question> <candidat> <option> <mesure> : quiz/rattachements.yaml ;
+- position <proposition> <candidat> pour|contre <mesure> : position d'un candidat sur une
+  proposition, justifiée par une mesure publiée de la fiche, de n'importe quel thème
+  (hors quiz compris), dont la citation est explicite sur le sujet de la proposition
+  (quiz/positions.yaml) ;
+  `position <proposition> <candidat> retirer` la retire ;
+- banque valider <proposition|thème>… : proposition ou axe passé de brouillon à validé
+  (contrôlé : noms interdits, aucun chiffre) ; banque geler : gel de la banque (axes
+  gelés, empreinte dans quiz/banque.yaml et ligne gel_banque au journal), au plus tard
+  le 31 janvier 2027 ; banque corriger <motif> : après le gel, ligne correction_banque
+  avec l'empreinte de la banque modifiée à la main ;
 - restaurer <candidat> <revision> --depuis <fichier> : partie conteneur de la
   restauration (le fichier est tiré de git sur l'hôte par presidentielle.sh) ;
-- quiz-relire <question> : deux lectures de la question (gauche, puis droite), rien
-  n'est écrit ;
+- quiz-relire <proposition> : double lecture de la proposition (un électeur de gauche,
+  puis de droite) : orientation, puis devinette (le modèle local peut-il deviner le
+  candidat ?) ; rien n'est écrit ;
 - liste-officielle, phase entre-tours, surveillance ajouter|retirer|geler : gestes du
   calendrier, vérifiés et journalisés ;
 - scrutins verifier|geler : liste des scrutins retenus (quiz/scrutins.yaml), gelée et
@@ -94,12 +105,12 @@ SAUT_DE_PAGE = "\f"
 TEXTES = "textes"
 # Seuil du contrôle check-added-large-files du dépôt de données (--maxkb=1024)
 TEXTE_GROS = 1024 * 1024
-# Délai d'une requête : deux générations de 300 s au plus (relecture)
+# Délai d'une requête : deux générations de 300 s au plus (relecture, devinette)
 DELAI_HTTP = 700
-# Thèmes proposés au modèle tant que la grille n'existe pas (ceux du jeu fictif et les
-# thèmes hors quiz) : les mesures sont vérifiées contre la vraie grille, plus les thèmes
-# hors quiz (ADR 0016), dès qu'elle est écrite
-# Mêmes thèmes que ceux servis sans grille par le routeur (presidentielle.py)
+# Thèmes proposés au modèle tant que la banque n'existe pas (ceux du jeu fictif et les
+# thèmes hors quiz) : les mesures sont vérifiées contre les axes de la vraie banque, plus
+# les thèmes hors quiz (ADR 0016), dès qu'elle est écrite
+# Mêmes thèmes que ceux servis sans banque par le routeur (presidentielle.py)
 THEMES_REFERENCE = tuple(base_presidentielle.THEMES_REFERENCE)
 THEME_A_CLASSER = "a-classer"
 A_COMPLETER = "a-completer"
@@ -132,7 +143,8 @@ ECRITURES = (
     "source",
     "publier",
     "restaurer",
-    "rattacher",
+    "position",
+    "banque",
     "index",
     "liste-officielle",
     "phase",
@@ -277,16 +289,16 @@ def etat_valide(dossier: Path) -> base_presidentielle.Etat:
 
 
 def themes_connus(dossier: Path, etat: base_presidentielle.Etat) -> set[str] | None:
-    """Thèmes admis pour les mesures : ceux de la grille (même en défaut, s'ils sont
-    lisibles) et les thèmes hors quiz (ADR 0016) ; None sans grille."""
-    if etat.grille is not None:
-        return schema.themes_admis(t.id for t in etat.grille.themes)
-    path = dossier / "quiz" / "grille.yaml"
+    """Thèmes admis pour les mesures : ceux des axes de la banque (même en défaut, s'ils
+    sont lisibles) et les thèmes hors quiz (ADR 0016) ; None sans banque."""
+    if etat.banque is not None:
+        return schema.themes_admis(a.theme for a in etat.banque.axes)
+    path = dossier / base_presidentielle.BANQUE
     if not path.is_file():
         return None
     try:
         return schema.themes_admis(
-            schema.themes_bruts(schema.lire_yaml(path, "quiz/grille.yaml"))
+            schema.themes_bruts(schema.lire_yaml(path, base_presidentielle.BANQUE))
         )
     except schema.ErreurFichier:
         return None
@@ -501,16 +513,16 @@ def controler_citations(
 def controler_noms(
     etat: base_presidentielle.Etat, fiche: schema.Fiche, nom: str, rapport: Rapport
 ) -> None:
-    """Le nom, les alias et les initiales de la fiche n'apparaissent pas dans la grille."""
-    if etat.grille is None or etat.base is None:
+    """Le nom, les alias et les initiales de la fiche n'apparaissent pas dans la banque."""
+    if etat.banque is None or etat.base is None:
         return
     autres = [schema.identite(f) for s, f in etat.fiches.items() if s != fiche.id]
     journal = schema.Journal(entrees=etat.journal)
-    for probleme in schema.controler_grille(
-        etat.grille, [*autres, schema.identite(fiche)], etat.base.partis, journal
+    for _, probleme in schema.controler_banque(
+        etat.banque, [*autres, schema.identite(fiche)], etat.base.partis, journal
     ):
         if "nom de candidat ou de parti interdit" in probleme:
-            rapport.erreurs.append(f"quiz/grille.yaml ({nom}) : {probleme}")
+            rapport.erreurs.append(f"{base_presidentielle.BANQUE} ({nom}) : {probleme}")
 
 
 def controler_surveillance(
@@ -541,27 +553,48 @@ def controler_surveillance(
 
 
 def equilibre(etat: base_presidentielle.Etat, rapport: Rapport) -> None:
-    """Couverture des questions et options rattachées par candidat (information)."""
-    grille = etat.grille
-    if grille is None:
+    """Propositions tirables par thème, positions par candidat, positions de candidats
+    qui ne participent plus (information)."""
+    banque = etat.banque
+    if banque is None:
         return
-    questions = [q.id for t in grille.themes for q in t.questions]
-    eligibles = [
-        q for q in questions if base_presidentielle.couverture(etat, q)["eligible"]
+    validees = [
+        p
+        for p in banque.propositions
+        if p.statut == "validee" and p.id not in etat.propositions_ecartees
     ]
-    rapport.infos.append(
-        f"Couverture du quiz : {len(eligibles)} question(s) sur {len(questions)} "
-        + (
-            "couverte(s) (un qualifié sur 2)"
-            if base_presidentielle.entre_tours(etat)
-            else "couverte(s) (moitié des participants et 2 options occupées)"
-        )
+    tirables = [p for p in validees if base_presidentielle.tirage(etat, p)["tirable"]]
+    regle = (
+        "les 2 qualifiés y ont une position et s'opposent"
+        if base_presidentielle.entre_tours(etat)
+        else "au moins 2 « pour » et 1 « contre » parmi les participants"
     )
-    for slug in base_presidentielle.participants(etat):
-        nombre = sum(1 for r in etat.rattachements if r.candidat == slug)
+    rapport.infos.append(
+        f"Banque du quiz : {len(banque.propositions)} proposition(s), "
+        f"{len(validees)} validée(s), {len(tirables)} tirable(s) ({regle})"
+    )
+    par_theme = {a.theme: 0 for a in banque.axes}
+    for p in tirables:
+        par_theme[p.theme] += 1
+    seuil = base_presidentielle.PAR_THEME
+    maigres = [f"{t} ({n})" for t, n in par_theme.items() if n < seuil]
+    if maigres:
         rapport.infos.append(
-            f"Équilibre : {slug} : {nombre} question(s) rattachée(s) sur "
-            f"{len(questions)}"
+            f"Thèmes à moins de {seuil} propositions tirables (tirage complété dans "
+            f"les autres thèmes) : {', '.join(maigres)}"
+        )
+    qui = base_presidentielle.participants(etat)
+    for slug in qui:
+        nombre = sum(1 for p in etat.positions if p.candidat == slug)
+        rapport.infos.append(
+            f"Équilibre : {slug} : {nombre} position(s) sur "
+            f"{len(banque.propositions)} proposition(s)"
+        )
+    hors_jeu = sorted({p.candidat for p in etat.positions} - set(qui))
+    if hors_jeu:
+        rapport.infos.append(
+            "Positions gardées mais hors calcul (candidat qui ne participe plus) : "
+            + ", ".join(hors_jeu)
         )
 
 
@@ -594,7 +627,9 @@ def verifier_base(dossier: Path) -> Rapport:
         rapport.erreurs.append(etat.message or "base.yaml en défaut")
     for erreur in etat.erreurs:
         message = f"{erreur.fichier} : {erreur.message}"
-        if erreur.message == base_presidentielle.GRILLE_ABSENTE:
+        if erreur.message == base_presidentielle.BANQUE_ABSENTE or (
+            erreur.message.endswith(base_presidentielle.ANCIEN_A_RETIRER)
+        ):
             rapport.avertissements.append(message)
         else:
             rapport.erreurs.append(message)
@@ -632,7 +667,7 @@ def controler_fiche_complete(
     rapport: Rapport,
 ) -> None:
     """Contrôles d'une fiche avant publication : mesures à vérifier, sources et niveaux,
-    thèmes, citations mot pour mot, noms interdits dans la grille."""
+    thèmes, citations mot pour mot, noms interdits dans la banque du quiz."""
     douteuses = [m.id for m in fiche.mesures if m.a_verifier]
     if douteuses:
         rapport.erreurs.append(
@@ -644,7 +679,7 @@ def controler_fiche_complete(
         rapport.erreurs.append(f"{nom} : {probleme}")
     if themes is None and fiche.mesures:
         rapport.avertissements.append(
-            f"quiz/grille.yaml : {base_presidentielle.GRILLE_ABSENTE}"
+            f"{base_presidentielle.BANQUE} : {base_presidentielle.BANQUE_ABSENTE}"
         )
     controler_citations(dossier, nom, fiche.mesures, etat.sources, rapport)
     controler_noms(etat, fiche, nom, rapport)
@@ -1331,7 +1366,8 @@ class Extraction:
     controle: common.TexteControle
     source_id: str
     themes: set[str]
-    grille: bool
+    # Thèmes vérifiés (banque présente, même en défaut si ses axes sont lisibles)
+    banque: bool
     ids: set[str]
     citations: set[str]
     couvertes: set[int] = field(default_factory=set)
@@ -1358,7 +1394,7 @@ class Extraction:
         theme = str(brute.get("theme") or "").strip().lower()
         if not re.fullmatch(schema.IDENTIFIANT, theme):
             theme, a_verifier = THEME_A_CLASSER, True
-        elif self.grille and theme not in self.themes:
+        elif self.banque and theme not in self.themes:
             a_verifier = True
         if page is None:
             propose = brute.get("page")
@@ -1406,13 +1442,13 @@ def cmd_extraire(args: argparse.Namespace) -> int:
             "relancer « source ajouter » avec le document"
         )
     aujourd = aujourd_hui()
-    grille = themes_connus(dossier, etat)
-    # Thèmes de la grille (dans son ordre si elle est valide), puis ceux hors quiz
-    # (ADR 0016)
-    if etat.grille is not None:
-        themes = [t.id for t in etat.grille.themes] + list(schema.THEMES_HORS_QUIZ)
-    elif grille:
-        themes = sorted(grille - set(schema.THEMES_HORS_QUIZ)) + list(
+    connus = themes_connus(dossier, etat)
+    # Thèmes des axes de la banque (dans son ordre si elle est valide), puis ceux hors
+    # quiz (ADR 0016)
+    if etat.banque is not None:
+        themes = [a.theme for a in etat.banque.axes] + list(schema.THEMES_HORS_QUIZ)
+    elif connus:
+        themes = sorted(connus - set(schema.THEMES_HORS_QUIZ)) + list(
             schema.THEMES_HORS_QUIZ
         )
     else:
@@ -1425,7 +1461,7 @@ def cmd_extraire(args: argparse.Namespace) -> int:
         controle=common.texte_de_controle(pages),
         source_id=source.id,
         themes=set(themes),
-        grille=grille is not None,
+        banque=connus is not None,
         ids={str(m.get("id")) for m in mesures + votes},
         citations={
             common.normaliser(m["citation"])
@@ -1499,7 +1535,7 @@ def cmd_extraire(args: argparse.Namespace) -> int:
     return 0
 
 
-# --- publier, restaurer, rattacher ----------------------------------------------------
+# --- publier, restaurer, position -----------------------------------------------------
 
 
 def _sans_defauts(fiche: dict) -> dict:
@@ -1693,112 +1729,362 @@ def cmd_restaurer(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_rattacher(args: argparse.Namespace) -> int:
-    dossier = racine()
-    etat = etat_valide(dossier)
-    grille = etat.grille
-    if grille is None:
-        raise Refus("grille du quiz absente ou en défaut : rattachement impossible")
-    if grille.question(args.question) is None:
-        raise Refus(f"question inconnue : {args.question} (fichier inchangé)")
+def lire_positions(dossier: Path) -> schema.Positions:
+    path = dossier / base_presidentielle.POSITIONS
+    if not path.is_file():
+        return schema.Positions()
     try:
-        nouveau = schema.Rattachement(
-            question=args.question,
-            candidat=args.candidat,
-            option=args.option,
-            mesure_id=args.mesure,
-        )
-    except ValidationError as exc:
-        raise Refus(f"rattachement refusé : {schema._message(exc)}") from None
-    nom = "quiz/rattachements.yaml"
-    path = dossier / nom
-    try:
-        actuels = (
-            schema.charger(schema.Rattachements, path, nom)
-            if path.is_file()
-            else schema.Rattachements()
-        )
+        return schema.charger(schema.Positions, path, base_presidentielle.POSITIONS)
     except schema.ErreurFichier as exc:
         raise Refus(str(exc)) from None
-    liste = list(actuels.rattachements)
+
+
+def banque_valide(etat: base_presidentielle.Etat) -> schema.Banque:
+    if etat.banque is None:
+        raise Refus(
+            f"{base_presidentielle.BANQUE} absente ou en défaut (lancer « verifier ») :"
+            " rien n'est écrit"
+        )
+    return etat.banque
+
+
+def cmd_position(args: argparse.Namespace) -> int:
+    dossier = racine()
+    etat = etat_valide(dossier)
+    banque = banque_valide(etat)
+    proposition = banque.proposition(args.proposition)
+    if proposition is None:
+        raise Refus(f"proposition inconnue : {args.proposition} (fichier inchangé)")
+    candidat = identifiant(args.candidat, "candidat")
+    nom = base_presidentielle.POSITIONS
+    path = dossier / nom
+    actuelles = lire_positions(dossier)
+    liste = list(actuelles.positions)
     rang = next(
         (
             i
-            for i, r in enumerate(liste)
-            if r.question == nouveau.question and r.candidat == nouveau.candidat
+            for i, p in enumerate(liste)
+            if p.proposition == proposition.id and p.candidat == candidat
         ),
         None,
     )
-    if rang is None:
-        rang = len(liste)
-        liste.append(nouveau)
+    if args.sens == "retirer":
+        if args.mesure:
+            raise Refus("retirer : aucune mesure attendue (fichier inchangé)")
+        if rang is None:
+            raise Refus(
+                f"aucune position de {candidat} sur {proposition.id} (fichier inchangé)"
+            )
+        del liste[rang]
+        resume = f"{proposition.id} : position de {candidat} retirée"
     else:
-        liste[rang] = nouveau
-    problemes = schema.controler_rattachements(
-        schema.Rattachements(rattachements=liste), grille, etat.fiches
-    )
-    refus = [m for i, m in problemes if i == rang]
-    if refus:
-        raise Refus("; ".join(refus) + " (fichier inchangé)")
+        if not args.mesure:
+            raise Refus(
+                "mesure attendue : position <proposition> <candidat> "
+                "pour|contre <mesure>"
+            )
+        if candidat not in base_presidentielle.participants(etat):
+            raise Refus(
+                f"{candidat} ne participe pas au quiz (inconnu, retiré, non qualifié,"
+                " ou hors des 2 qualifiés) : fichier inchangé"
+            )
+        try:
+            nouvelle = schema.Position(
+                proposition=proposition.id,
+                candidat=candidat,
+                position=args.sens,
+                mesure=args.mesure,
+            )
+        except ValidationError as exc:
+            raise Refus(f"position refusée : {schema._message(exc)}") from None
+        if rang is None:
+            rang = len(liste)
+            liste.append(nouvelle)
+        else:
+            liste[rang] = nouvelle
+        problemes = schema.controler_positions(
+            schema.Positions(positions=liste), banque, etat.fiches
+        )
+        refus = [m for i, m in problemes if i == rang]
+        if refus:
+            raise Refus("; ".join(refus) + " (fichier inchangé)")
+        resume = (
+            f"{proposition.id} : {candidat} {nouvelle.position} "
+            f"(mesure {nouvelle.mesure})"
+        )
     contenu = lire_dict(path, nom) if path.is_file() else {}
-    contenu["rattachements"] = [r.model_dump() for r in liste]
+    contenu["positions"] = [p.model_dump() for p in liste]
     journal = Journal(dossier)
     journal.ajouter(
         {
             "date": aujourd_hui(),
-            "objet": "rattachement",
-            "cible": f"{nouveau.question}/{nouveau.candidat}",
-            "motif": args.motif
-            or (
-                f"Question {nouveau.question} : {nouveau.candidat}, option "
-                f"{nouveau.option} (mesure {nouveau.mesure_id})"
-            ),
+            "objet": "position",
+            "cible": f"{proposition.id}/{candidat}",
+            "motif": args.motif or f"Proposition {resume}",
         }
     )
     reecrire(path, contenu)
     journal.ecrire()
-    print(f"Rattachement écrit : {nouveau.question} / {nouveau.candidat}")
-    afficher_git(
-        f"Rattachement {nouveau.question} {nouveau.candidat}", [nom, "journal.yaml"]
+    compte = base_presidentielle.tirage(
+        base_presidentielle.relire(dossier), proposition
     )
+    print(
+        f"Position écrite : {resume} ; proposition "
+        + ("tirable" if compte["tirable"] else "non tirable")
+        + f" ({compte['pour']} pour, {compte['contre']} contre)"
+    )
+    afficher_git(f"Position {proposition.id} {candidat}", [nom, "journal.yaml"])
     return 0
+
+
+# --- banque valider, geler, corriger ----------------------------------------------------
+
+# Gel de la banque au plus tard ce jour (ADR 0016)
+GEL_AU_PLUS_TARD = date(2027, 1, 31)
+
+
+def lire_banque_brute(dossier: Path) -> dict:
+    path = dossier / base_presidentielle.BANQUE
+    if not path.is_file():
+        raise Refus(f"{base_presidentielle.BANQUE} absent")
+    return lire_dict(path, base_presidentielle.BANQUE)
+
+
+def problemes_banque(
+    etat: base_presidentielle.Etat, banque: schema.Banque
+) -> list[tuple[str | None, str]]:
+    assert etat.base is not None
+    return schema.controler_banque(
+        banque,
+        [schema.identite(f) for f in etat.fiches.values()],
+        etat.base.partis,
+        schema.Journal(entrees=etat.journal),
+    )
+
+
+def cmd_banque(args: argparse.Namespace) -> int:
+    dossier = racine()
+    etat = etat_valide(dossier)
+    nom = base_presidentielle.BANQUE
+    if args.action == "valider":
+        return banque_valider(dossier, etat, banque_valide(etat), args.cibles)
+    if args.action == "geler":
+        if args.cibles:
+            raise Refus("geler : aucun argument attendu")
+        return banque_geler(dossier, etat, banque_valide(etat))
+    motif = " ".join(args.cibles).strip()
+    if not motif:
+        raise Refus('corriger : motif attendu (banque corriger "<motif>")')
+    # Banque modifiée à la main après le gel : en défaut pour le routeur tant que la
+    # correction n'est pas inscrite, donc relue ici directement
+    if not (dossier / nom).is_file():
+        raise Refus(f"{nom} absent")
+    try:
+        banque = schema.charger(schema.Banque, dossier / nom, nom)
+    except schema.ErreurFichier as exc:
+        raise Refus(str(exc)) from None
+    gel = schema.controler_gel(banque, schema.Journal(entrees=etat.journal))
+    autres = [
+        m for p, m in problemes_banque(etat, banque) if p is None and m not in gel
+    ]
+    if autres:
+        raise Refus("banque en défaut, rien n'est écrit :\n  " + "\n  ".join(autres))
+    if banque.gel is None:
+        raise Refus("banque non gelée : rien à corriger, modifier puis geler")
+    actuelle = schema.empreinte_banque(banque)
+    corrigees = {
+        e.empreinte
+        for e in etat.journal
+        if e.objet == "correction_banque" and e.date >= banque.gel.le
+    }
+    if actuelle == banque.gel.empreinte or actuelle in corrigees:
+        raise Refus("banque identique à la version gelée ou déjà corrigée : rien écrit")
+    journal = Journal(dossier)
+    journal.ajouter(
+        {
+            "date": aujourd_hui(),
+            "objet": "correction_banque",
+            "motif": motif,
+            "empreinte": actuelle,
+        }
+    )
+    journal.ecrire()
+    print(f"Correction de la banque inscrite au journal ({actuelle})")
+    return apres_geste(dossier, "Banque du quiz : correction", [nom, "journal.yaml"])
+
+
+def banque_valider(
+    dossier: Path,
+    etat: base_presidentielle.Etat,
+    banque: schema.Banque,
+    cibles: list[str],
+) -> int:
+    if not cibles:
+        raise Refus("valider : une proposition ou un thème au moins")
+    if banque.gel is not None:
+        raise Refus(
+            "banque gelée : toute modification passe par une correction (modifier "
+            f"{base_presidentielle.BANQUE}, puis « banque corriger <motif> »)"
+        )
+    problemes = problemes_banque(etat, banque)
+    data = lire_banque_brute(dossier)
+    validees = []
+    for cible in dict.fromkeys(cibles):
+        if banque.axe(cible) is not None:
+            for axe in data["axes"]:
+                if axe.get("theme") == cible:
+                    axe["statut"] = "validee"
+            validees.append(f"axe {cible}")
+            continue
+        if banque.proposition(cible) is None:
+            raise Refus(f"ni proposition ni thème : {cible} (fichier inchangé)")
+        refus = [m for p, m in problemes if p == cible]
+        if refus:
+            raise Refus("; ".join(refus) + " (fichier inchangé)")
+        for proposition in data["propositions"]:
+            if proposition.get("id") == cible:
+                proposition["statut"] = "validee"
+        validees.append(cible)
+    try:
+        schema.Banque.model_validate(data)
+    except ValidationError as exc:
+        raise Refus(f"banque refusée : {schema._message(exc)}") from None
+    reecrire(dossier / base_presidentielle.BANQUE, data)
+    print(f"Validé : {', '.join(validees)}")
+    return apres_geste(
+        dossier,
+        "Banque du quiz : validation",
+        [base_presidentielle.BANQUE],
+    )
+
+
+def banque_geler(
+    dossier: Path, etat: base_presidentielle.Etat, banque: schema.Banque
+) -> int:
+    if banque.gel is not None:
+        raise Refus(f"banque déjà gelée le {banque.gel.le.isoformat()}")
+    problemes = problemes_banque(etat, banque)
+    if problemes:
+        raise Refus(
+            "banque en défaut, rien n'est gelé :\n  "
+            + "\n  ".join(m for _, m in problemes)
+        )
+    brouillons = [a.theme for a in banque.axes if a.statut == "brouillon"]
+    if brouillons:
+        raise Refus(f"axes encore en brouillon : {', '.join(brouillons)} (valider)")
+    aujourd = aujourd_hui()
+    if aujourd > GEL_AU_PLUS_TARD:
+        print(
+            "AVERTISSEMENT : gel après le "
+            f"{GEL_AU_PLUS_TARD.isoformat()} (date prévue au plus tard)"
+        )
+    restantes = [p.id for p in banque.propositions if p.statut == "brouillon"]
+    if restantes:
+        print(
+            f"AVERTISSEMENT : {len(restantes)} proposition(s) en brouillon, jamais "
+            "tirées ; les valider ensuite demandera une correction"
+        )
+    empreinte = schema.empreinte_banque(banque)
+    data = lire_banque_brute(dossier)
+    for axe in data["axes"]:
+        axe["statut"] = "gelee"
+    data["gel"] = {"le": aujourd, "empreinte": empreinte}
+    try:
+        schema.Banque.model_validate(data)
+    except ValidationError as exc:
+        raise Refus(f"banque refusée : {schema._message(exc)}") from None
+    journal = Journal(dossier)
+    journal.ajouter(
+        {
+            "date": aujourd,
+            "objet": "gel_banque",
+            "motif": "Gel de la banque du quiz",
+            "empreinte": empreinte,
+        }
+    )
+    reecrire(dossier / base_presidentielle.BANQUE, data)
+    journal.ecrire()
+    print(f"Banque gelée le {aujourd.isoformat()} ({empreinte})")
+    return apres_geste(
+        dossier,
+        "Banque du quiz : gel",
+        [base_presidentielle.BANQUE, "journal.yaml"],
+    )
 
 
 # --- quiz-relire ----------------------------------------------------------------------
 
 
+def lire_devinette(texte: object) -> dict | None:
+    """Réponse JSON de la devinette : {candidat, certitude, indice} ; None si illisible."""
+    if not isinstance(texte, str):
+        return None
+    try:
+        data = json.loads(texte)
+    except ValueError:
+        return None
+    if not isinstance(data, dict):
+        return None
+    return {
+        "candidat": str(data.get("candidat") or "aucun").strip(),
+        "certitude": str(data.get("certitude") or "aucune").strip().lower(),
+        "indice": str(data.get("indice") or "").strip(),
+    }
+
+
 def cmd_quiz_relire(args: argparse.Namespace) -> int:
     dossier = racine()
-    path = dossier / "quiz" / "grille.yaml"
-    if not path.is_file():
-        raise Refus("quiz/grille.yaml absent")
-    data = lire_dict(path, "quiz/grille.yaml")
-    question = next(
-        (
-            q
-            for t in data.get("themes") or []
-            if isinstance(t, dict)
-            for q in t.get("questions") or []
-            if isinstance(q, dict) and q.get("id") == args.question
-        ),
-        None,
-    )
-    if question is None:
-        raise Refus(f"question inconnue : {args.question}")
-    options = [
-        str(o.get("libelle"))
-        for o in question.get("options") or []
-        if isinstance(o, dict) and o.get("libelle")
-    ]
-    if not question.get("enonce") or not options:
-        raise Refus(f"question {args.question} sans énoncé ou sans options")
-    reponse = demander(
-        {"type": "relecture", "enonce": str(question["enonce"]), "options": options}
-    )
+    etat = etat_valide(dossier)
+    banque = banque_valide(etat)
+    proposition = banque.proposition(args.proposition)
+    if proposition is None:
+        raise Refus(f"proposition inconnue : {args.proposition}")
+    reponse = demander({"type": "relecture", "enonce": proposition.texte})
     for lecture in reponse.get("lectures") or []:
         print(f"Lecture d'un électeur de {lecture.get('lecteur')} :")
-        print(f"  {lecture.get('texte', '').strip()}\n")
-    print("Rien n'est écrit : à vous de trancher, puis de modifier la grille.")
+        print(f"  {str(lecture.get('texte', '')).strip()}\n")
+    qui = base_presidentielle.participants(etat)
+    noms = {etat.fiches[s].nom_affiche: s for s in qui}
+    # Nom rendu par le modèle comparé sans casse ni accents (« aline fictiva »)
+    simples = {schema.sans_accents(n).strip(): s for n, s in noms.items()}
+    devine = []
+    if noms:
+        reponse = demander(
+            {"type": "devinette", "enonce": proposition.texte, "candidats": list(noms)}
+        )
+        sens = {
+            p.candidat: p.position
+            for p in etat.positions
+            if p.proposition == proposition.id
+        }
+        for lecture in reponse.get("lectures") or []:
+            lue = lire_devinette(lecture.get("texte"))
+            print(f"Devinette d'un électeur de {lecture.get('lecteur')} :")
+            if lue is None:
+                print("  réponse illisible\n")
+                continue
+            slug = simples.get(schema.sans_accents(lue["candidat"]).strip())
+            print(
+                f"  candidat : {lue['candidat']} ; certitude : {lue['certitude']}"
+                + (f" ; position connue : {sens[slug]}" if slug in sens else "")
+            )
+            if lue["indice"]:
+                print(f"  indice : {lue['indice']}")
+            print()
+            # Toute réponse « certaine » qui nomme quelqu'un est signalée, même mal
+            # recopiée
+            nomme = schema.sans_accents(lue["candidat"]).strip() not in ("", "aucun")
+            if lue["certitude"] == "certaine" and nomme:
+                devine.append(lue["candidat"])
+    else:
+        print("Devinette sautée : aucun candidat ne participe au quiz.\n")
+    if devine:
+        print(
+            "À RÉÉCRIRE OU RETIRER : candidat deviné à coup sûr ("
+            + ", ".join(dict.fromkeys(devine))
+            + ")"
+        )
+    print("Rien n'est écrit : à vous de trancher, puis de modifier la banque.")
     return 0
 
 
@@ -2447,14 +2733,25 @@ def _args_restaurer(p: argparse.ArgumentParser) -> None:
     p.add_argument("--depuis", required=True, help="fiche tirée de git par l'enveloppe")
 
 
-def _args_rattacher(p: argparse.ArgumentParser) -> None:
-    for nom in ("question", "candidat", "option", "mesure"):
-        p.add_argument(nom)
+def _args_position(p: argparse.ArgumentParser) -> None:
+    p.add_argument("proposition")
+    p.add_argument("candidat")
+    p.add_argument("sens", choices=["pour", "contre", "retirer"])
+    p.add_argument("mesure", nargs="?", help="mesure de la fiche (pour, contre)")
     p.add_argument("--motif")
 
 
+def _args_banque(p: argparse.ArgumentParser) -> None:
+    p.add_argument("action", choices=["valider", "geler", "corriger"])
+    p.add_argument(
+        "cibles",
+        nargs="*",
+        help="valider : propositions ou thèmes ; corriger : motif",
+    )
+
+
 def _args_quiz_relire(p: argparse.ArgumentParser) -> None:
-    p.add_argument("question")
+    p.add_argument("proposition")
 
 
 def _args_liste_officielle(p: argparse.ArgumentParser) -> None:
@@ -2501,8 +2798,12 @@ COMMANDES: dict[str, tuple[str, Callable[[argparse.Namespace], int]]] = {
     "verifier": ("Vérification d'une fiche ou de toute la base", cmd_verifier),
     "publier": ("Publication d'un brouillon vérifié", cmd_publier),
     "restaurer": ("Restauration d'une version (par presidentielle.sh)", cmd_restaurer),
-    "rattacher": ("Rattachement d'un candidat à une option du quiz", cmd_rattacher),
-    "quiz-relire": ("Double lecture d'une question du quiz", cmd_quiz_relire),
+    "position": ("Position d'un candidat sur une proposition du quiz", cmd_position),
+    "banque": ("Banque du quiz (valider, geler, corriger)", cmd_banque),
+    "quiz-relire": (
+        "Double lecture et devinette d'une proposition du quiz",
+        cmd_quiz_relire,
+    ),
     "liste-officielle": ("Passage à la liste officielle", cmd_liste_officielle),
     "phase": ("Passage à l'entre-deux-tours", cmd_phase),
     "surveillance": ("Pages des candidats suivies chaque jour", cmd_surveillance),
@@ -2517,7 +2818,8 @@ ARGUMENTS: dict[str, Callable[[argparse.ArgumentParser], None]] = {
     "verifier": _args_verifier,
     "publier": _args_publier,
     "restaurer": _args_restaurer,
-    "rattacher": _args_rattacher,
+    "position": _args_position,
+    "banque": _args_banque,
     "quiz-relire": _args_quiz_relire,
     "liste-officielle": _args_liste_officielle,
     "phase": _args_phase,

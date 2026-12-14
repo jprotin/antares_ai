@@ -25,8 +25,8 @@ n'entrent jamais dans le calcul du quiz.
 
 ### Critères de choix
 
-1. **Un à trois scrutins par thème de la grille** (`quiz/grille.yaml`, 10 thèmes), soit
-   10 à 30 scrutins. Le même nombre par thème autant que possible.
+1. **Un à trois scrutins par thème du quiz** (axes de `quiz/banque.yaml`, 10 thèmes),
+   soit 10 à 30 scrutins. Le même nombre par thème autant que possible.
 2. **Vote sur l'ensemble d'un texte** (scrutin solennel ou scrutin public sur
    l'ensemble), de préférence aux amendements ou aux articles isolés, plus difficiles à
    lire sans contexte.
@@ -63,7 +63,7 @@ n'entrent jamais dans le calcul du quiz.
 # Critères : docs/runbooks/presidentielle-votes-et-surveillance.md (antares_ai)
 scrutins:
   - id: sante-l17-1234 # identifiant libre : minuscules, chiffres et tirets
-    theme: sante # un thème de quiz/grille.yaml
+    theme: sante # un thème des axes de quiz/banque.yaml
     legislature: 17
     numero: 1234
     date: 2025-01-28 # date du scrutin

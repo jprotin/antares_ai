@@ -51,6 +51,13 @@ fin de feature, sous 4 000 caractères.
 
 - Fiches identiques des candidats, relues et publiées dans un dépôt séparé ; assistant
   fait de citations relues (modèle local seul), quiz calculé dans le navigateur.
+- Quiz dynamique : 40 propositions générales tirées au sort dans une banque (4 par
+  thème, présentées thème par thème, avec explication et exemples concrets), échelle
+  d'accord, rapport en trois niveaux (classement global, blocs par thème, détail en
+  accordéon) ; règles
+  contre la détection du candidat (au moins 2 « pour » et 1 « contre », aucun nom ni
+  chiffre, relecture « devinette ») ; pourcentage à partir de 5 propositions,
+  « 10 propositions de plus » pour affiner le rapport. Remplace le quiz à grille fixe.
 - Votes réels à l'Assemblée, surveillance des sites ; deux qualifiés entre les tours,
   base figée après le 2 mai 2027.
 - Onglet « Évolution » de chaque fiche : versions publiées et versions des programmes,

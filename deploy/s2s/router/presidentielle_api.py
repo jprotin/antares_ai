@@ -7,10 +7,13 @@ dans le routeur par `app.include_router(presidentielle_api.construire(...))`.
 - GET /api/presidentielle/meta  : partage, invité, appel en cours, modèle de l'assistant,
                                   cible (local ou cloud), jeu, version ; erreurs de
                                   fichiers pour le propriétaire et l'accès local seulement ;
-- GET /api/presidentielle/quiz  : grille, rattachements, éligibilité de chaque question ;
-- POST /api/presidentielle/extraire : une tranche de document (`type: extraction`) ou la
-                                  double lecture d'une question (`type: relecture`),
-                                  pour l'outil de saisie (presidentielle_tool.py).
+- GET /api/presidentielle/quiz  : axes de la banque, propositions validées avec les
+                                  positions des participants (mesure citée) et
+                                  l'indicateur `tirable` (règle anti-détection) ;
+- POST /api/presidentielle/extraire : une tranche de document (`type: extraction`), la
+                                  double lecture d'une proposition (`type: relecture`)
+                                  ou sa double devinette (`type: devinette`), pour
+                                  l'outil de saisie (presidentielle_tool.py).
 
 Lecture pour tous, invités d'un partage compris (veille_access.is_guest, inchangé).
 L'extraction est réservée à l'accès local (ni `x-antares-user` ni `x-forwarded-for` :
@@ -106,8 +109,8 @@ ARCHIVE_FIGEE = (
 ATTENTE_VERROU = 20
 QUOTA_INVITE = 10
 QUOTA_FENETRE = 60
-GRILLE_NON_PUBLIEE = "La grille du quiz n'est pas encore publiée."
-GRILLE_EN_CORRECTION = "La grille du quiz est en cours de correction."
+BANQUE_NON_PUBLIEE = "La banque du quiz n'est pas encore publiée."
+BANQUE_EN_CORRECTION = "La banque du quiz est en cours de correction."
 OCCUPE = "Assistant occupé : réessayez dans un instant"
 TROP_DE_QUESTIONS = "Trop de questions : réessayez dans une minute"
 LECTEURS = (
@@ -208,16 +211,16 @@ def base_publiee(etat: presidentielle.Etat, maintenant: datetime | None = None) 
     entete = _entete(etat, maintenant)
     etat = presidentielle.selon_phase(etat)
     base = etat.base
-    grille = etat.grille
+    banque = etat.banque
     journal = sorted(etat.journal, key=lambda e: e.date, reverse=True)
     return {
         **entete,
         "tours": base.tours.model_dump(mode="json") if base else None,
         "archive_apres": base.archive_apres.isoformat() if base else None,
-        "axes_statut": grille.axes_statut if grille else None,
-        # Grille absente ou en défaut : thèmes déduits des mesures (axe null), pour
+        "axes_statut": banque.axes_statut if banque else None,
+        # Banque absente ou en défaut : thèmes déduits des mesures (axe null), pour
         # qu'aucune mesure publiée ne disparaisse de la fiche ; thèmes hors quiz
-        # (ADR 0016) après ceux de la grille, sans axe
+        # (ADR 0016) après ceux de la banque, sans axe
         "themes": [
             {"id": t.id, "libelle": t.libelle, "axe": t.axe, "hors_quiz": t.hors_quiz}
             for t in presidentielle.themes_servis(etat)
@@ -228,67 +231,93 @@ def base_publiee(etat: presidentielle.Etat, maintenant: datetime | None = None) 
 
 
 def quiz(etat: presidentielle.Etat, maintenant: datetime | None = None) -> dict:
+    """Banque servie au quiz : axes, propositions validées (ni brouillon, ni écartée),
+    chacune avec `tirable` et, si elle est tirable, les positions des participants
+    (mesure publiée : citation, source, page) ; une proposition non tirable est servie
+    sans positions (elle pourrait désigner son candidat). Le tirage et le calcul se font
+    dans le navigateur."""
     entete = _entete(etat, maintenant)
     etat = presidentielle.selon_phase(etat)
-    grille = etat.grille
-    if grille is None:
-        grille_publiee = (etat.dossier / "quiz" / "grille.yaml").is_file()
+    banque = etat.banque
+    commun = {
+        "participants": presidentielle.participants(etat),
+        "regle_tirable": presidentielle.regle_tirable(etat),
+    }
+    if banque is None:
+        banque_publiee = (etat.dossier / presidentielle.BANQUE).is_file()
         return {
             **entete,
             "disponible": False,
-            # Base servie mais grille absente ou en défaut (message de la base sinon)
+            # Base servie mais banque absente ou en défaut (message de la base sinon)
             "message": entete["message"]
-            or (GRILLE_EN_CORRECTION if grille_publiee else GRILLE_NON_PUBLIEE),
-            "grille_version": None,
+            or (BANQUE_EN_CORRECTION if banque_publiee else BANQUE_NON_PUBLIEE),
+            "banque_version": None,
             "axes_statut": None,
             "barres_visibles": False,
             "gel": None,
-            "participants": presidentielle.participants(etat),
-            "themes": [],
-            "rattachements": [],
+            **commun,
+            "axes": [],
+            "propositions": [],
         }
-    themes = []
-    for theme in grille.themes:
-        questions = []
-        for question in theme.questions:
-            couverture = presidentielle.couverture(etat, question.id)
-            eligible = couverture.pop("eligible") and question.statut == "validee"
-            questions.append(
+    qui = set(commun["participants"])
+    propositions = []
+    for proposition in banque.propositions:
+        if (
+            proposition.statut != "validee"
+            or proposition.id in etat.propositions_ecartees
+        ):
+            continue
+        compte = presidentielle.tirage(etat, proposition)
+        tirable = compte.pop("tirable")
+        positions: list[dict[str, Any]] = []
+        for p in sorted(etat.positions, key=lambda x: x.candidat):
+            if not tirable or p.proposition != proposition.id or p.candidat not in qui:
+                continue
+            fiche = etat.fiches[p.candidat]
+            mesure = next((m for m in fiche.mesures if m.id == p.mesure), None)
+            if mesure is None:
+                continue
+            positions.append(
                 {
-                    "id": question.id,
-                    "enonce": question.enonce,
-                    "statut": question.statut,
-                    "options": [
-                        {
-                            "id": o.id,
-                            "libelle": o.libelle,
-                            "pole": o.pole,
-                            "speciale": o.speciale,
-                        }
-                        for o in question.options
-                    ],
-                    "eligible": eligible,
-                    "couverture": couverture,
+                    "candidat": p.candidat,
+                    "position": p.position,
+                    "mesure": presidentielle.mesure_publiee(etat, mesure),
                 }
             )
-        themes.append(
+        propositions.append(
             {
-                "id": theme.id,
-                "libelle": theme.libelle,
-                "axe": theme.axe.model_dump(),
-                "questions": questions,
+                "id": proposition.id,
+                "theme": proposition.theme,
+                "texte": proposition.texte,
+                "pole": proposition.pole,
+                "explication": proposition.explication,
+                "exemples": (
+                    proposition.exemples.model_dump() if proposition.exemples else None
+                ),
+                "tirable": tirable,
+                "compte": compte,
+                "positions": positions,
             }
         )
-    empreinte = schema.empreinte_grille(grille)
+    empreinte = schema.empreinte_banque(banque)
     return {
         **entete,
-        "grille_version": empreinte.removeprefix("sha256:")[:12],
-        "axes_statut": grille.axes_statut,
-        "barres_visibles": grille.barres_visibles,
-        "gel": grille.gel.model_dump(mode="json") if grille.gel else None,
-        "participants": presidentielle.participants(etat),
-        "themes": themes,
-        "rattachements": [r.model_dump() for r in etat.rattachements],
+        "banque_version": empreinte.removeprefix("sha256:")[:12],
+        "axes_statut": banque.axes_statut,
+        "barres_visibles": banque.barres_visibles,
+        "gel": banque.gel.model_dump(mode="json") if banque.gel else None,
+        **commun,
+        "axes": [
+            {
+                "theme": a.theme,
+                "libelle": a.libelle,
+                "pole_a": a.pole_a,
+                "pole_b": a.pole_b,
+                "statut": a.statut,
+            }
+            for a in banque.axes
+        ],
+        "propositions": propositions,
     }
 
 
@@ -366,27 +395,34 @@ class CorpsIndex(BaseModel):
 class CorpsExtraire(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
-    type: Literal["extraction", "relecture"]
+    type: Literal["extraction", "relecture", "devinette"]
     # extraction : candidat, thèmes proposés, tranche de texte marquée [page N]
     candidat: str | None = Field(default=None, pattern=schema.IDENTIFIANT)
     themes: list[str] = Field(default=[], max_length=30)
     texte: str = Field(default="", max_length=TRANCHE_MAX_CARACTERES)
-    # relecture : énoncé et options d'une question du quiz
+    # relecture et devinette : texte d'une proposition de la banque du quiz (énoncé)
     enonce: str = Field(default="", max_length=2_000)
     options: list[str] = Field(default=[], max_length=8)
+    # devinette : noms affichés des candidats en lice, parmi lesquels deviner
+    candidats: list[str] = Field(default=[], max_length=60)
 
     @model_validator(mode="after")
     def champs_du_type(self) -> "CorpsExtraire":
         if self.type == "extraction" and not (self.candidat and self.texte):
             raise ValueError("extraction : candidat et texte attendus")
-        if self.type == "relecture" and not (self.enonce and self.options):
-            raise ValueError("relecture : énoncé et options attendus")
+        if self.type == "relecture" and not self.enonce:
+            raise ValueError("relecture : énoncé attendu")
+        if self.type == "devinette" and not (self.enonce and self.candidats):
+            raise ValueError("devinette : énoncé et candidats attendus")
         for theme in self.themes:
             if len(theme) > 60:
                 raise ValueError("thème trop long")
         for option in self.options:
             if len(option) > 500:
                 raise ValueError("option trop longue")
+        for nom in self.candidats:
+            if not nom.strip() or len(nom) > 120:
+                raise ValueError("nom de candidat vide ou trop long")
         return self
 
 
@@ -405,12 +441,22 @@ et les critiques d'adversaires ;
 - "resume" reformule la proposition en une phrase neutre, sans adjectif de jugement ;
 - s'il n'y a aucune proposition, réponds {"mesures": []}."""
 
-CONSIGNE_RELECTURE = """Tu relis une question d'un questionnaire civique, en te mettant \
-à la place de {lecteur}.
-Dis en trois phrases au plus si l'énoncé ou une option te semble orienté, connoté, \
-caricatural ou incomplet pour ce lecteur, et pourquoi. Si tout te semble équilibré, \
+CONSIGNE_RELECTURE = """Tu relis une proposition d'un questionnaire civique, à \
+approuver ou non sur une échelle d'accord, en te mettant à la place de {lecteur}.
+Dis en trois phrases au plus si la proposition te semble orientée, connotée, \
+caricaturale ou incomplète pour ce lecteur, et pourquoi. Si tout te semble équilibré, \
 dis-le. Ne donne aucune consigne ni recommandation de vote, ne cite aucun candidat ni \
 parti."""
+
+CONSIGNE_DEVINETTE = """Tu lis une proposition d'un questionnaire civique sur l'élection \
+présidentielle, en te mettant à la place de {lecteur} qui suit la campagne de près.
+Le questionnaire ne doit pas laisser deviner quel candidat est derrière une proposition. \
+Dis si tu peux le deviner, parmi les candidats donnés, d'après un nom, un slogan, une \
+mesure emblématique, un chiffre ou une tournure propre à un programme.
+Réponds uniquement par un objet JSON de la forme :
+{{"candidat": "<nom recopié de la liste, ou aucun>", "certitude": "certaine" | \
+"probable" | "aucune", "indice": "<une phrase>"}}
+Ne donne aucune consigne ni recommandation de vote."""
 
 
 def messages_extraction(corps: CorpsExtraire) -> list[dict]:
@@ -426,10 +472,24 @@ def messages_extraction(corps: CorpsExtraire) -> list[dict]:
 
 
 def messages_relecture(corps: CorpsExtraire, lecteur: str) -> list[dict]:
-    options = "\n".join(f"- {o}" for o in corps.options)
+    texte = f"Proposition : {corps.enonce}"
+    if corps.options:
+        options = "\n".join(f"- {o}" for o in corps.options)
+        texte += f"\nOptions :\n{options}"
     return [
         {"role": "system", "content": CONSIGNE_RELECTURE.format(lecteur=lecteur)},
-        {"role": "user", "content": f"Énoncé : {corps.enonce}\nOptions :\n{options}"},
+        {"role": "user", "content": texte},
+    ]
+
+
+def messages_devinette(corps: CorpsExtraire, lecteur: str) -> list[dict]:
+    candidats = "\n".join(f"- {c}" for c in corps.candidats)
+    return [
+        {"role": "system", "content": CONSIGNE_DEVINETTE.format(lecteur=lecteur)},
+        {
+            "role": "user",
+            "content": f"Candidats :\n{candidats}\n\nProposition : {corps.enonce}",
+        },
     ]
 
 
@@ -677,11 +737,15 @@ def construire(dep: Dependances) -> APIRouter:
                     return attente()
                 reponse = await generer(modele, messages_extraction(corps), True)
                 return {"kind": "ok", "modele": modele, "reponse": reponse}
+            devinette = corps.type == "devinette"
             lectures = []
             for lecteur, qui in LECTEURS:
                 if appel():
                     return attente()
-                texte = await generer(modele, messages_relecture(corps, qui), False)
+                if devinette:
+                    texte = await generer(modele, messages_devinette(corps, qui), True)
+                else:
+                    texte = await generer(modele, messages_relecture(corps, qui), False)
                 lectures.append({"lecteur": lecteur, "texte": texte})
             return {"kind": "ok", "modele": modele, "lectures": lectures}
 

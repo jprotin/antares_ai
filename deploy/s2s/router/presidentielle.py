@@ -2,8 +2,11 @@
 
 Le dossier est monté sous /presidentielle (PRESIDENTIELLE_DIR) ; sans variable, le
 jeu fictif fixtures/presidentielle/demo/ est servi. Seuls les fichiers publiés sont lus :
-base.yaml, sources.yaml, journal.yaml, candidats/*.yaml, quiz/grille.yaml et
-quiz/rattachements.yaml ; jamais brouillons/ ni documents/. Les copies figées des fiches
+base.yaml, sources.yaml, journal.yaml, candidats/*.yaml, quiz/banque.yaml et
+quiz/positions.yaml ; jamais brouillons/ ni documents/. L'ancien quiz à grille fixe
+(quiz/grille.yaml, quiz/rattachements.yaml) n'est plus lu : seul, il est signalé au
+propriétaire (« grille ancien format, remplacée par la banque ») ; à côté du nouveau
+fichier, il est signalé comme à retirer (avertissement). Les copies figées des fiches
 (historique/) et les textes des documents (textes/) ne sont lus que par la vue
 « Évolution » (presidentielle_evolution.py), à la demande.
 
@@ -12,9 +15,9 @@ propriétaire (GET /api/presidentielle/meta). Le résultat est gardé en cache t
 date de modification (mtime_ns) et la taille des fichiers publiés ne changent pas.
 
 Version de la base : SHA-256 (12 caractères) des fichiers publiés, triés par chemin.
-Couverture d'une question du quiz : au moins la moitié (arrondie au-dessus) des
-candidats qui participent (statut declare ou officiel) y ont une position, et au moins
-2 options sont occupées.
+Proposition tirable au quiz (`tirage`) : validée, et au moins 2 candidats qui
+participent (statut declare ou officiel) sont « pour » et au moins 1 est « contre »
+(règle anti-détection) ; une proposition non tirable reste dans la banque, jamais tirée.
 
 Phases (lot 5) :
 - phase effective : `archive` à partir du lendemain de `archive_apres`, à 0 h heure de
@@ -22,17 +25,21 @@ Phases (lot 5) :
   sinon `base.yaml: phase` (declares, officiel ou entre_tours) ;
 - `entre_tours` (et l'archive qui la suit) : seuls les 2 qualifiés participent ; la
   liste, le quiz, l'assistant et l'index ne portent que sur eux (`selon_phase`) ; une
-  question est éligible dès qu'un qualifié sur 2 y a une position (le seuil de 10
-  questions du rapport ne change pas) ; une mesure ajoutée après le premier tour porte
+  proposition est tirable si les 2 qualifiés y ont une position et qu'elles s'opposent
+  (un « pour », un « contre ») : à deux, « 2 pour et 1 contre » est impossible, et une
+  proposition qui ne les sépare pas n'apprend rien (le seuil de 5 propositions du
+  rapport ne change pas) ; une mesure ajoutée après le premier tour porte
   la marque « entre les deux tours » (base passée à `entre_tours` seulement).
 
-Thèmes servis (`themes_servis`) : ceux de la grille du quiz, puis les thèmes des fiches
-hors quiz (THEMES_HORS_QUIZ, ADR 0016 : culture, solidarites), dans cet ordre ; grille
-absente ou en défaut, ceux des mesures publiées, avec le libellé et les mots-clés de
-référence (THEMES_REFERENCE, mêmes identifiants que l'outil de saisie) s'ils sont
-connus, sinon l'identifiant seul : aucune mesure publiée ne disparaît faute de grille.
-Thèmes admis pour une mesure ou un vote : ceux de la grille et les thèmes hors quiz,
-qui ne sont jamais dans la grille, ni dans un rattachement, ni dans le quiz.
+Thèmes servis (`themes_servis`) : ceux des axes de la banque du quiz, puis les thèmes
+des fiches hors quiz (THEMES_HORS_QUIZ, ADR 0016 : culture, solidarites), dans cet
+ordre ; banque absente ou en défaut, ceux des mesures publiées, avec le libellé et les
+mots-clés de référence (THEMES_REFERENCE, mêmes identifiants que l'outil de saisie)
+s'ils sont connus, sinon l'identifiant seul : aucune mesure publiée ne disparaît faute
+de banque. Thèmes admis pour une mesure ou un vote : ceux de la banque et les thèmes
+hors quiz, qui ne sont jamais dans la banque ni dans les axes du quiz. Une position
+peut citer une mesure de n'importe quel thème (hors quiz compris) si la citation est
+explicite sur le sujet de la proposition ; le thème de la mesure n'est pas contrôlé.
 
 Forme publiée d'une source et d'une mesure (`source_publiee`, `mesure_publiee`) : une
 seule, reprise par la fiche, l'assistant, l'évolution et le quiz (qui lit les mesures
@@ -40,7 +47,6 @@ de la fiche).
 """
 
 import hashlib
-import math
 import os
 import threading
 from dataclasses import dataclass, field, replace
@@ -51,23 +57,42 @@ from zoneinfo import ZoneInfo
 import presidentielle_schema as schema
 
 DEMO = Path(__file__).parent / "fixtures" / "presidentielle" / "demo"
+BANQUE = "quiz/banque.yaml"
+# Propositions tirées par thème dans le navigateur (PAR_THEME de quizStorage.ts) :
+# `verifier` signale les thèmes qui ont moins de propositions tirables
+PAR_THEME = 4
+POSITIONS = "quiz/positions.yaml"
+# Ancien quiz à grille fixe, remplacé par la banque et les positions : plus lu, signalé
+# (ancien fichier -> (nouveau fichier, message))
+ANCIENS = {
+    "quiz/grille.yaml": (
+        BANQUE,
+        "grille ancien format, remplacée par la banque (quiz/banque.yaml)",
+    ),
+    "quiz/rattachements.yaml": (
+        POSITIONS,
+        "rattachements ancien format, remplacés par les positions (quiz/positions.yaml)",
+    ),
+}
+# Suffixe du message quand le nouveau fichier est déjà là : avertissement seulement
+ANCIEN_A_RETIRER = " : fichier ignoré, à retirer du dépôt"
 FICHIERS = (
     "base.yaml",
     "sources.yaml",
     "journal.yaml",
-    "quiz/grille.yaml",
-    "quiz/rattachements.yaml",
+    BANQUE,
+    POSITIONS,
 )
 PARTICIPANTS = ("declare", "officiel")
 PARIS = ZoneInfo("Europe/Paris")
 ARCHIVE = "archive"
 ENTRE_TOURS = "entre_tours"
 # Avertissement (et non erreur bloquante) : les fiches restent servies. Signalé seulement
-# s'il y a des thèmes à vérifier : la grille réelle n'est écrite qu'après les premières
-# fiches (TASK-45), une base sans mesure ne doit donc pas l'afficher.
-GRILLE_ABSENTE = "grille absente ou illisible : thèmes des mesures non vérifiés"
+# s'il y a des thèmes à vérifier : la banque réelle n'est écrite qu'après les premières
+# fiches, une base sans mesure ne doit donc pas l'afficher.
+BANQUE_ABSENTE = "banque absente ou illisible : thèmes des mesures non vérifiés"
 # Thèmes de référence de l'outil de saisie (presidentielle_tool.THEMES_REFERENCE) :
-# identifiant -> (libellé, mots-clés de l'assistant), comme dans la grille du jeu fictif
+# identifiant -> (libellé, mots-clés de l'assistant), comme dans la banque du jeu fictif
 THEMES_REFERENCE: dict[str, tuple[str, tuple[str, ...]]] = {
     "economie": (
         "Économie et fiscalité",
@@ -94,7 +119,7 @@ THEMES_REFERENCE: dict[str, tuple[str, tuple[str, ...]]] = {
         "Europe et international",
         ("Europe", "européen", "international", "défense"),
     ),
-    # Thèmes des fiches hors quiz (THEMES_HORS_QUIZ), servis après ceux de la grille
+    # Thèmes des fiches hors quiz (THEMES_HORS_QUIZ), servis après ceux de la banque
     "culture": (
         "Culture, sport et vie associative",
         # Termes sans double sens : « patrimoine » (fiscalité), « livre » (« livrées »)
@@ -138,7 +163,7 @@ THEMES_REFERENCE: dict[str, tuple[str, tuple[str, ...]]] = {
     ),
 }
 # Thèmes des fiches hors quiz (ADR 0016) : admis pour les mesures et les votes en plus
-# de ceux de la grille, jamais dans la grille ; dans cet ordre, après ceux de la grille
+# de ceux de la banque, jamais dans la banque ; dans cet ordre, après ceux de la banque
 THEMES_HORS_QUIZ = schema.THEMES_HORS_QUIZ
 
 _cache: dict[Path, tuple[tuple, "Etat"]] = {}
@@ -160,8 +185,10 @@ class Etat:
     base: schema.Base | None = None
     sources: dict[str, schema.Source] = field(default_factory=dict)
     fiches: dict[str, schema.Fiche] = field(default_factory=dict)
-    grille: schema.Grille | None = None
-    rattachements: list[schema.Rattachement] = field(default_factory=list)
+    banque: schema.Banque | None = None
+    # Propositions de la banque écartées (nom interdit, chiffre) : jamais servies
+    propositions_ecartees: set[str] = field(default_factory=set)
+    positions: list[schema.Position] = field(default_factory=list)
     journal: list[schema.EntreeJournal] = field(default_factory=list)
     erreurs: list[schema.Erreur] = field(default_factory=list)
     version: str = ""
@@ -253,6 +280,11 @@ def _lire(racine: Path, noms: list[str]) -> Etat:
         schema.Erreur(nom, "lien symbolique ou chemin hors de la base : ignoré")
         for nom in _inventaire(racine)[1]
     )
+    erreurs.extend(
+        schema.Erreur(nom, message + (ANCIEN_A_RETIRER if nouveau in publies else ""))
+        for nom, (nouveau, message) in ANCIENS.items()
+        if (racine / nom).is_file()
+    )
     base = lire(schema.Base, "base.yaml")
     if base is None:
         if not any(e.fichier == "base.yaml" for e in erreurs):
@@ -283,11 +315,11 @@ def _lire(racine: Path, noms: list[str]) -> Etat:
 
     journal = lire(schema.Journal, "journal.yaml")
     etat.journal = list(journal.entrees) if journal else []
-    grille = lire(schema.Grille, "quiz/grille.yaml")
-    themes = _themes_connus(racine, grille, "quiz/grille.yaml" in publies)
+    banque = lire(schema.Banque, BANQUE)
+    themes = _themes_connus(racine, banque, BANQUE in publies)
 
     ecartees: list[str] = []
-    # Noms des fiches écartées, encore interdits dans la grille
+    # Noms des fiches écartées, encore interdits dans la banque
     identites_ecartees: list[schema.Identite] = []
     for nom in noms:
         if not nom.startswith("candidats/"):
@@ -299,7 +331,7 @@ def _lire(racine: Path, noms: list[str]) -> Etat:
             ecartees.append(Path(nom).stem)
             identites_ecartees += _identite_brute(racine / nom, nom)
             continue
-        # Thèmes contrôlés après la grille : une grille en défaut ne doit écarter
+        # Thèmes contrôlés après la banque : une banque en défaut ne doit écarter
         # aucune fiche (cf. plus bas)
         problemes = schema.controler_fiche(fiche, base, etat.sources, None)
         if problemes:
@@ -312,20 +344,23 @@ def _lire(racine: Path, noms: list[str]) -> Etat:
         fiche.mesures or any(v.theme for v in fiche.votes)
         for fiche in etat.fiches.values()
     ):
-        erreurs.append(schema.Erreur("quiz/grille.yaml", GRILLE_ABSENTE))
+        erreurs.append(schema.Erreur(BANQUE, BANQUE_ABSENTE))
 
-    if grille is not None:
+    if banque is not None:
         identites = [schema.identite(f) for f in etat.fiches.values()]
-        problemes = schema.controler_grille(
-            grille, identites + identites_ecartees, base.partis, journal
+        defauts = schema.controler_banque(
+            banque, identites + identites_ecartees, base.partis, journal
         )
-        if problemes:
-            erreurs.extend(schema.Erreur("quiz/grille.yaml", m) for m in problemes)
-            grille = None
-    etat.grille = grille
+        erreurs.extend(schema.Erreur(BANQUE, m) for _, m in defauts)
+        if any(p is None for p, _ in defauts):
+            # Banque entière en défaut (thème hors quiz, gel) : quiz « en correction »
+            banque = None
+        else:
+            etat.propositions_ecartees = {p for p, _ in defauts if p is not None}
+    etat.banque = banque
 
-    # Thèmes des mesures et des votes : contre une grille valide, un thème inconnu
-    # écarte la fiche (erreur de saisie) ; grille en défaut ou absente, il est seulement
+    # Thèmes des mesures et des votes : contre une banque valide, un thème inconnu
+    # écarte la fiche (erreur de saisie) ; banque en défaut ou absente, il est seulement
     # signalé au propriétaire et la mesure reste servie (thèmes déduits des mesures)
     if themes is not None:
         for slug in sorted(etat.fiches):
@@ -342,13 +377,13 @@ def _lire(racine: Path, noms: list[str]) -> Etat:
             ]
             if not inconnus:
                 continue
-            if grille is not None:
+            if banque is not None:
                 erreurs.extend(schema.Erreur(nom, m) for m in inconnus)
                 del etat.fiches[slug]
                 ecartees.append(slug)
             else:
                 erreurs.extend(
-                    schema.Erreur(nom, f"{m} (grille en défaut : mesure servie)")
+                    schema.Erreur(nom, f"{m} (banque en défaut : mesure servie)")
                     for m in inconnus
                 )
 
@@ -359,19 +394,15 @@ def _lire(racine: Path, noms: list[str]) -> Etat:
             if slug not in etat.fiches
         )
 
-    rattachements = lire(schema.Rattachements, "quiz/rattachements.yaml")
-    if rattachements is not None and grille is not None:
-        en_defaut = schema.controler_rattachements(
-            rattachements, grille, etat.fiches, ecartees
-        )
-        erreurs.extend(
-            schema.Erreur("quiz/rattachements.yaml", m) for _, m in en_defaut
-        )
+    positions = lire(schema.Positions, POSITIONS)
+    if positions is not None and banque is not None:
+        en_defaut = schema.controler_positions(positions, banque, etat.fiches, ecartees)
+        erreurs.extend(schema.Erreur(POSITIONS, m) for _, m in en_defaut)
         refuses = {rang for rang, _ in en_defaut}
-        etat.rattachements = [
-            r
-            for rang, r in enumerate(rattachements.rattachements)
-            if rang not in refuses and r.candidat in etat.fiches
+        etat.positions = [
+            p
+            for rang, p in enumerate(positions.positions)
+            if rang not in refuses and p.candidat in etat.fiches
         ]
     etat.version = version_de(racine, noms)
     return etat
@@ -386,19 +417,17 @@ def _identite_brute(path: Path, nom: str) -> list[schema.Identite]:
 
 
 def _themes_connus(
-    racine: Path, grille: schema.Grille | None, lisible: bool
+    racine: Path, banque: schema.Banque | None, lisible: bool
 ) -> set[str] | None:
-    """Thèmes contre lesquels vérifier les mesures : ceux de la grille, sinon ceux lus
-    dans une grille en défaut, plus les thèmes hors quiz ; None si aucun (absence
-    signalée par l'appelant)."""
-    if grille is not None:
-        return schema.themes_admis(t.id for t in grille.themes)
+    """Thèmes contre lesquels vérifier les mesures : ceux des axes de la banque, sinon
+    ceux lus dans une banque en défaut, plus les thèmes hors quiz ; None si aucun
+    (absence signalée par l'appelant)."""
+    if banque is not None:
+        return schema.themes_admis(a.theme for a in banque.axes)
     if lisible:
         try:
             return schema.themes_admis(
-                schema.themes_bruts(
-                    schema.lire_yaml(racine / "quiz/grille.yaml", "quiz/grille.yaml")
-                )
+                schema.themes_bruts(schema.lire_yaml(racine / BANQUE, BANQUE))
             )
         except schema.ErreurFichier:
             return None
@@ -444,7 +473,7 @@ def participants(etat: Etat) -> list[str]:
 
 
 def selon_phase(etat: Etat) -> Etat:
-    """Vue servie aux visiteurs : entre les tours, fiches et rattachements des 2
+    """Vue servie aux visiteurs : entre les tours, fiches et positions des 2
     qualifiés seulement (liste, quiz, assistant, index) ; sinon l'état tel quel. Les
     erreurs, le journal et la version restent ceux de toute la base."""
     if not entre_tours(etat):
@@ -453,7 +482,7 @@ def selon_phase(etat: Etat) -> Etat:
     return replace(
         etat,
         fiches={s: f for s, f in etat.fiches.items() if s in qui},
-        rattachements=[r for r in etat.rattachements if r.candidat in qui],
+        positions=[p for p in etat.positions if p.candidat in qui],
     )
 
 
@@ -473,22 +502,28 @@ class ThemeServi:
     id: str
     libelle: str
     mots_cles: tuple[str, ...] = ()
-    # Axe de la grille ; None pour un thème déduit des mesures (pas de grille) ou hors
-    # quiz
+    # Axe de la banque ({pole_a, pole_b}) ; None pour un thème déduit des mesures (pas
+    # de banque) ou hors quiz
     axe: dict | None = None
-    # Thème des fiches hors quiz (THEMES_HORS_QUIZ) : ni question, ni axe, ni rapport
+    # Thème des fiches hors quiz (THEMES_HORS_QUIZ) : ni proposition, ni axe, ni rapport
     hors_quiz: bool = False
 
 
 def themes_servis(etat: Etat) -> list[ThemeServi]:
-    """Thèmes de la grille, dans son ordre, puis les thèmes hors quiz (THEMES_HORS_QUIZ,
-    dans cet ordre) ; grille absente ou en défaut : thèmes des mesures publiées, ceux
-    de référence d'abord (dans leur ordre, hors quiz en dernier parmi eux), puis les autres
-    (identifiant seul), par ordre alphabétique."""
-    if etat.grille is not None:
+    """Thèmes des axes de la banque, dans son ordre (mots-clés de l'axe, sinon ceux de
+    référence), puis les thèmes hors quiz (THEMES_HORS_QUIZ, dans cet ordre) ; banque
+    absente ou en défaut : thèmes des mesures publiées, ceux de référence d'abord (dans
+    leur ordre, hors quiz en dernier parmi eux), puis les autres (identifiant seul), par
+    ordre alphabétique."""
+    if etat.banque is not None:
         return [
-            ThemeServi(t.id, t.libelle, tuple(t.mots_cles), t.axe.model_dump())
-            for t in etat.grille.themes
+            ThemeServi(
+                a.theme,
+                a.libelle,
+                tuple(a.mots_cles) or THEMES_REFERENCE.get(a.theme, ("", ()))[1],
+                {"pole_a": a.pole_a, "pole_b": a.pole_b},
+            )
+            for a in etat.banque.axes
         ] + [
             ThemeServi(t, *THEMES_REFERENCE[t], hors_quiz=True)
             for t in THEMES_HORS_QUIZ
@@ -503,11 +538,11 @@ def themes_servis(etat: Etat) -> list[ThemeServi]:
 
 
 def libelle_theme(etat: Etat, theme_id: str) -> str:
-    """Libellé d'un thème : grille, sinon référence, sinon l'identifiant."""
-    if etat.grille is not None:
-        for theme in etat.grille.themes:
-            if theme.id == theme_id:
-                return theme.libelle
+    """Libellé d'un thème : banque, sinon référence, sinon l'identifiant."""
+    if etat.banque is not None:
+        axe = etat.banque.axe(theme_id)
+        if axe is not None:
+            return axe.libelle
     reference = THEMES_REFERENCE.get(theme_id)
     return reference[0] if reference else theme_id
 
@@ -528,7 +563,7 @@ def source_publiee(etat: Etat, source_id: str) -> dict | None:
 
 
 def mesure_publiee(etat: Etat, mesure: schema.Mesure) -> dict:
-    """Forme publiée d'une mesure : fiche, assistant, évolution et quiz."""
+    """Forme publiée d'une mesure : fiche, assistant, évolution et quiz (positions)."""
     return {
         "id": mesure.id,
         "theme": mesure.theme,
@@ -543,25 +578,38 @@ def mesure_publiee(etat: Etat, mesure: schema.Mesure) -> dict:
     }
 
 
-def couverture(etat: Etat, question_id: str) -> dict:
-    """Positions des participants sur une question, et éligibilité au quiz : la moitié
-    des participants (arrondie au-dessus) et 2 options occupées ; entre les tours, un
-    qualifié sur 2 suffit."""
+REGLE_TIRABLE = "deux-pour-un-contre"
+REGLE_TIRABLE_ENTRE_TOURS = "qualifies-opposes"
+
+
+def tirage(etat: Etat, proposition: schema.Proposition) -> dict:
+    """Positions des participants sur une proposition, et règle anti-détection : tirable
+    si validée, non écartée, avec au moins 2 « pour » et 1 « contre » parmi les
+    participants ; entre les tours, les 2 qualifiés y ont une position et s'opposent."""
     qui = set(participants(etat))
-    positions = {
-        r.candidat: r.option
-        for r in etat.rattachements
-        if r.question == question_id and r.candidat in qui
+    sens = {
+        p.candidat: p.position
+        for p in etat.positions
+        if p.proposition == proposition.id and p.candidat in qui
     }
-    occupees = len(set(positions.values()))
-    seuil = math.ceil(len(qui) / 2)
-    options_min = 1 if entre_tours(etat) else 2
+    pour = sum(1 for v in sens.values() if v == "pour")
+    contre = len(sens) - pour
+    if entre_tours(etat):
+        regle = pour >= 1 and contre >= 1
+    else:
+        regle = pour >= 2 and contre >= 1
     return {
         "participants": len(qui),
-        "positions": len(positions),
-        "options_occupees": occupees,
-        "eligible": bool(qui) and len(positions) >= seuil and occupees >= options_min,
+        "pour": pour,
+        "contre": contre,
+        "tirable": regle
+        and proposition.statut == "validee"
+        and proposition.id not in etat.propositions_ecartees,
     }
+
+
+def regle_tirable(etat: Etat) -> str:
+    return REGLE_TIRABLE_ENTRE_TOURS if entre_tours(etat) else REGLE_TIRABLE
 
 
 def relire(racine: Path) -> Etat:
