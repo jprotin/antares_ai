@@ -4,7 +4,8 @@ Règles fixées (et figées par les tests, cf. spec C4) :
 - `title_key` : minuscules, accents et ponctuation retirés, mots vides retirés ;
 - `clean_refs` : groupe entre parenthèses ou crochets qui contient un renvoi (« (a11) »,
   « [c3, c7] », « (cf. c12) ») retiré ; renvoi isolé retiré seulement s'il désigne un
-  candidat connu ; espaces resserrés, ponctuation orpheline corrigée ;
+  candidat connu ; débris de JSON en fin de texte retirés (« systèmes.}},{ », vus avec
+  Luciole) ; espaces resserrés, ponctuation orpheline corrigée ;
 - `one_sentence` : coupure à la première fin de phrase, point final ajouté s'il manque,
   longueur bornée (coupure au dernier mot, « … »).
 """
@@ -25,6 +26,7 @@ SPACE_BEFORE_PUNCT_RE = re.compile(r"\s+([,.;:!?…])")
 DOUBLE_PUNCT_RE = re.compile(r"([,;:])\s*([.!?…])")
 REPEATED_COMMA_RE = re.compile(r",\s*,+")
 LEADING_PUNCT_RE = re.compile(r"^[\s,;:.]+")
+JSON_DEBRIS_RE = re.compile(r"[\s,\"]*[{}\[\]][\s{}\[\],\"]*$")
 SENTENCE_END_RE = re.compile(r"(?<=[.!?…])\s+(?=[A-ZÀ-ÖØ-Ý«\"0-9])")
 
 
@@ -74,6 +76,7 @@ def clean_refs(text: str, known: Iterable[str] = ()) -> str:
     text = REF_RE.sub(
         lambda m: "" if m.group(0).lower() in known_refs else m.group(0), text
     )
+    text = JSON_DEBRIS_RE.sub("", text)
     text = " ".join(text.split())
     text = SPACE_BEFORE_PUNCT_RE.sub(r"\1", text)
     text = REPEATED_COMMA_RE.sub(",", text)

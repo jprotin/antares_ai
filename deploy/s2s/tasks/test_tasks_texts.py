@@ -34,6 +34,18 @@ class CleanRefs(unittest.TestCase):
         for text in ("Version 3.2 (stable) publiée.", "Le modèle a 8 milliards."):
             self.assertEqual(texts.clean_refs(text, ["c1"]), text)
 
+    def test_debris_de_json_retires(self):
+        # Vu avec Luciole : la fin de l'objet JSON recopiée dans la phrase
+        for text in ("Utile.}},{", "Utile.}", 'Utile."}]', "Utile. } , {"):
+            self.assertEqual(texts.clean_refs(text, []), "Utile.")
+        self.assertEqual(
+            texts.clean_refs("Voir les détails [c3]", ["c3"]), "Voir les détails"
+        )
+        self.assertEqual(
+            texts.clean_refs("Le tableau [1, 2] est trié.", []),
+            "Le tableau [1, 2] est trié.",
+        )
+
 
 class OneSentence(unittest.TestCase):
     def test_premiere_phrase(self):

@@ -125,6 +125,29 @@ class Schemas(unittest.TestCase):
             str(caught.exception), "Idées indisponibles : réponse du modèle illisible"
         )
 
+    def test_reponse_rejetee_gardee_au_journal(self):
+        copie = '{"$defs": {"ItemAnswer": {}}, "items": {"items": []}}'
+        with self.assertLogs("tasks.digest", "WARNING") as logs:
+            with self.assertRaises(digest.DigestError):
+                digest.parse_articles(copie)
+        self.assertIn("$defs", logs.output[0])
+
+    def test_exemples_valides(self):
+        articles = json.loads(digest.ARTICLES_EXAMPLE)
+        self.assertEqual(len(digest.parse_articles(digest.ARTICLES_EXAMPLE).items), 3)
+        self.assertTrue(
+            {i["category"] for i in articles["items"]} <= set(CFG.category_slugs)
+        )
+        self.assertEqual(len(digest.parse_ideas(digest.IDEAS_EXAMPLE).ideas), 1)
+
+    def test_schema_impose_aux_idees_borne(self):
+        ideas = digest.ideas_request_schema(["c1"], 8)["properties"]["ideas"]
+        self.assertEqual(ideas["maxItems"], 8)
+        inspired = ideas["items"]["properties"]["inspired_by"]["anyOf"]
+        self.assertEqual(
+            inspired, [{"type": "string", "enum": ["c1"]}, {"type": "null"}]
+        )
+
     def test_bloc_json_extrait(self):
         text = '```json\n{"items": []}\n```'
         self.assertEqual(digest.parse_articles(text).items, [])
@@ -210,6 +233,13 @@ class AskModel(unittest.TestCase):
             {"json_mode": True, "temperature": 0.2, "max_tokens": 3000, "timeout": 300},
         )
         self.assertNotIn("num_ctx", json.dumps(call, default=str))
+        self.assertIsNone(call["schema"])
+
+    def test_schema_transmis(self):
+        model = FakeModel("{}")
+        schema = {"type": "object"}
+        asyncio.run(digest.ask_model(model, "m", [], 100, schema=schema))
+        self.assertEqual(model.calls[0]["schema"], schema)
 
     def assertMessage(self, error, expected, prefix=digest.VEILLE):
         with self.assertRaises(digest.DigestError) as caught:
@@ -476,6 +506,10 @@ class Prompts(unittest.TestCase):
         messages = digest.build_articles_messages(candidates(2), CFG, liked, disliked)
         system, user = messages[0]["content"], messages[1]["content"]
         self.assertIn('"items"', system)
+        # Exemple, pas le schéma : Luciole recopiait le schéma au lieu de répondre
+        self.assertIn(digest.ARTICLES_EXAMPLE, system)
+        self.assertNotIn("$defs", system)
+        self.assertIn('ta liste "items" contient 34 éléments', system)
         self.assertIn("Retiens 34 articles", system)
         self.assertIn('"ia", "cloud", "dev"', system)
         self.assertIn("## Goûts de l'utilisateur", user)
@@ -489,6 +523,9 @@ class Prompts(unittest.TestCase):
         )
         system, user = messages[0]["content"], messages[1]["content"]
         self.assertIn('"ideas"', system)
+        self.assertIn(digest.IDEAS_EXAMPLE, system)
+        self.assertNotIn("$defs", system)
+        self.assertIn('ta liste "ideas" contient 8 éléments', system)
         self.assertIn("Propose 8 idées", system)
         for text in ("# Antares", "- Idée A", "- Aimée", "- Rejetée"):
             self.assertIn(text, user)

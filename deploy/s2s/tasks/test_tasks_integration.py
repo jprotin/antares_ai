@@ -22,6 +22,7 @@ from tasks_testing import (
     config,
     fixture,
     is_ideas_call,
+    refs_in,
     utc,
     write_votes,
     xml,
@@ -334,7 +335,14 @@ class Integration(unittest.TestCase):
         )
         write_votes(self.env.votes, rows)
         result = self.slot(AT13)
-        content = article_calls(self.model)[0]["messages"][1]["content"]
+        call = article_calls(self.model)[0]
+        content = call["messages"][1]["content"]
+        # Schéma imposé aux idées seulement (cf. digest) : inspirations = articles gardés
+        self.assertIsNone(call["schema"])
+        ideas_schema = self.model.calls[-1]["schema"]["properties"]["ideas"]
+        self.assertEqual(ideas_schema["maxItems"], 8)
+        inspired = ideas_schema["items"]["properties"]["inspired_by"]["anyOf"][0]
+        self.assertTrue(set(inspired["enum"]) <= set(refs_in(call["messages"])))
         self.assertIn("## Goûts de l'utilisateur", content)
         self.assertIn("- Vote 9 (F1, ia)", content)
         self.assertIn("- Vote 0 (F0, ia)", content)

@@ -189,8 +189,14 @@ async def complete(
     max_tokens: int | None = None,
     temperature: float | None = None,
     timeout: float = 300,
+    schema: dict | None = None,
 ) -> str:
-    """Réponse complète (non diffusée)."""
+    """Réponse complète (non diffusée).
+
+    `schema` (avec `json_mode`) : schéma JSON imposé à la génération, `format` d'Ollama
+    ou `response_format` « json_schema » ailleurs. Un fournisseur qui le refuse (400)
+    est rappelé une fois en simple mode JSON.
+    """
     provider, model = resolve(name)
     http = client(provider)
     if provider.type == "ollama":
@@ -208,7 +214,7 @@ async def complete(
             "options": options,
         }
         if json_mode:
-            body["format"] = "json"
+            body["format"] = schema or "json"
         response = await http.post(
             "/api/chat", json=body, timeout=httpx.Timeout(10, read=timeout)
         )
@@ -218,6 +224,11 @@ async def complete(
         body.update(NO_REASONING)
     if json_mode:
         body["response_format"] = {"type": "json_object"}
+        if schema:
+            body["response_format"] = {
+                "type": "json_schema",
+                "json_schema": {"name": "reponse", "schema": schema},
+            }
     if max_tokens:
         body["max_tokens"] = max_tokens
     if temperature is not None:
@@ -225,6 +236,12 @@ async def complete(
     response = await http.post(
         "/chat/completions", json=body, timeout=httpx.Timeout(10, read=timeout)
     )
+    if json_mode and schema and response.status_code == 400:
+        logger.info("%s refuse le schéma JSON imposé : simple mode JSON", name)
+        body["response_format"] = {"type": "json_object"}
+        response = await http.post(
+            "/chat/completions", json=body, timeout=httpx.Timeout(10, read=timeout)
+        )
     response.raise_for_status()
     return response.json()["choices"][0]["message"].get("content") or ""
 
