@@ -99,6 +99,15 @@
     border-color: var(--muted-text);
   }
 
+  .settings__voice-state {
+    margin: 0 0 0.6rem;
+    font-weight: 600;
+  }
+
+  .settings__voice-state[data-state="off"] {
+    color: var(--faint);
+  }
+
   .settings__hint {
     margin: 0.6rem 0 0;
     font-size: 0.78rem;

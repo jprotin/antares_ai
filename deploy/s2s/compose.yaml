@@ -194,6 +194,9 @@ services:
       - ./router:/app:ro
       - ./voices:/voices:ro
       - router-data:/data
+      # Voix à la demande (ADR 0018) : état voulu (voice), lu par le service de l'hôte
+      # (voix-service.sh) qui arrête ou démarre antares-s2s
+      - ./state:/state
       # Monté en écriture : le mode WAL de SQLite a besoin des fichiers -shm et -wal
       - tasks-data:/tasks-data
       - ./tasks/tasks.yaml:/tasks/tasks.yaml:ro

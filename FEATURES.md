@@ -11,6 +11,7 @@ fin de feature, sous 4 000 caractères.
 - Moteur vocal isolé d'Internet (réseau Docker interne), preuve par `check-local.sh`.
 - Avatars (orbe, Terminator, Chappie, Bender) liés à leur voix ; voix personnelles hors git.
 - Sous-titres, demi-duplex, filtre de bruit, code dicté affiché à l'écran.
+- Voix à la demande : coupée depuis les Réglages pour libérer la mémoire (écrit seul), relancée en une minute.
 
 ## Écrit et documents
 

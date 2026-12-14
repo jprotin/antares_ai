@@ -39,11 +39,23 @@ export type Settings = {
 
 export type Config = Record<string, unknown>;
 
+// Voix à la demande (ADR 0018) : moteur vocal prêt, en démarrage, en arrêt ou coupé
+export type VoicePower = "on" | "starting" | "stopping" | "off";
+
 export type NetState = {
   online: boolean;
   search?: boolean;
   searching?: boolean;
   sharing?: boolean;
+  // Absent (ancien routeur) : voix supposée prête
+  voice?: VoicePower;
+};
+
+export type VoiceSwitch = {
+  state: VoicePower;
+  wanted: "on" | "off";
+  // Faux : le service de l'hôte n'a jamais appliqué d'état (non installé)
+  service: boolean;
 };
 
 export type WebSource = {

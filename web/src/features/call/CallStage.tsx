@@ -5,6 +5,7 @@ import { useEffect, useRef } from "react";
 
 import { avatar, engine } from "@/app/runtime";
 import { modelLabel, projectLabel } from "@/lib/labels";
+import { callButtonLabel } from "@/lib/voicePower";
 import { useAppStore } from "@/state/hooks";
 import { currentVoice } from "@/state/slices/profile";
 import { store } from "@/state/store";
@@ -50,6 +51,9 @@ export function CallStage() {
   const status = useAppStore((state) => state.status);
   const halfDuplex = useAppStore((state) => state.halfDuplex);
   const name = useAppStore((state) => currentVoice(state)?.name ?? "Antares");
+  // Voix coupée ou en démarrage : bouton désactivé hors appel (ADR 0018)
+  const voiceOff = useAppStore((state) => callButtonLabel(state.net));
+  const idle = callState === "idle" || callState === "connecting";
 
   return (
     <>
@@ -70,12 +74,13 @@ export function CallStage() {
           type="button"
           className="call-button"
           data-testid="call"
-          disabled={callState === "connecting"}
+          disabled={callState === "connecting" || (idle && voiceOff !== null)}
+          title={
+            idle && voiceOff ? "Relancez la voix dans les Réglages" : undefined
+          }
           onClick={() => engine.toggle()}
         >
-          {callState === "idle" || callState === "connecting"
-            ? "Appeler"
-            : "Raccrocher"}
+          {idle ? (voiceOff ?? "Appeler") : "Raccrocher"}
         </button>
         <label className="stage__option">
           <input

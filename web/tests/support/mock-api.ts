@@ -51,6 +51,8 @@ export class MockApi {
     "presidentielle/quiz": fixture("presidentielle_quiz"),
     // Vue « Évolution » : sortie du routeur sur le jeu fictif (une entrée par route)
     ...evolution(),
+    // Voix à la demande (ADR 0018) : voix active, service de l'hôte installé
+    voice: { state: "on", wanted: "on", service: true },
     // Surveillance des pages (lot 4b) : aucun signalement par défaut
     "presidentielle/nouveautes": {
       signalements: [],
@@ -120,6 +122,15 @@ export class MockApi {
         return route.fulfill({ json: this.state[name] });
       }
       if (recorded.method === "GET") return route.fulfill({ json: [] });
+      // Voix à la demande : appliquée tout de suite (le vrai routeur passe par
+      // starting/stopping le temps que l'hôte démarre ou arrête le moteur)
+      if (recorded.method === "PUT" && name === "voice") {
+        const on = Boolean((recorded.body as { on?: boolean } | null)?.on);
+        const state = on ? "on" : "off";
+        this.state.voice = { state, wanted: state, service: true };
+        this.state.net = { ...(this.state.net as object), voice: state };
+        return route.fulfill({ json: this.state.voice });
+      }
       if (recorded.method === "PUT" && name === "settings") {
         this.state.settings = {
           ...(this.state.settings as object),
