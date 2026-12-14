@@ -133,7 +133,9 @@ class Robustness(unittest.TestCase):
         self.assertEqual(len(ollama_calls), 4)
         self.assertEqual(ollama_calls[0]["model"], "gemma4:e4b")
         self.assertNotIn("num_ctx", json.dumps(ollama_calls[0]["options"]))
+        # Articles en simple mode JSON ; schéma borné imposé aux idées (`format`)
         self.assertEqual(ollama_calls[0]["format"], "json")
+        self.assertEqual(ollama_calls[1]["format"]["required"], ["ideas"])
 
 
 if __name__ == "__main__":

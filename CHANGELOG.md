@@ -73,5 +73,10 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
 ### Corrigé
 
+- Veille avec un petit modèle (Luciole) : le passage échouait (« réponse du modèle
+  illisible ») parce que le modèle recopiait le schéma JSON du prompt. Le prompt montre
+  désormais un exemple de réponse ; le schéma des idées est imposé à la génération
+  quand le fournisseur le permet (repli en simple JSON sinon) ; une réponse rejetée est
+  gardée au journal ; débris de JSON retirés des phrases.
 - Flash du thème clair au chargement ; contextes WebGL non libérés au changement
   d'avatar ; erreurs d'API non affichées dans les fenêtres de gestion.

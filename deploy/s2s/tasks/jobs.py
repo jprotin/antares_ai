@@ -184,7 +184,14 @@ async def _ideas(
         cfg,
     )
     text = await digest.ask_model(
-        ctx.complete, model, messages, cfg.max_tokens, prefix=digest.IDEAS
+        ctx.complete,
+        model,
+        messages,
+        cfg.max_tokens,
+        prefix=digest.IDEAS,
+        schema=digest.ideas_request_schema(
+            [i["ref"] for i in items], cfg.digest.ideas_requested
+        ),
     )
     checks = digest.IdeaChecks(
         past_keys=ctx.store.idea_keys(),
