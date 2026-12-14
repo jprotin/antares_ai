@@ -4,6 +4,10 @@
   `keep_alive`, `num_ctx` pour les documents longs) et API OpenAI `/v1` pour le flux.
 - `openai` : toute API compatible OpenAI (LiteLLM, vLLM, OpenAI, Mistral, Groq…) :
   `GET {url}/models`, `POST {url}/chat/completions` ; l'adresse inclut le `/v1`.
+  Modèles qui ne conversent pas écartés : par le `mode` de LiteLLM (`GET
+  {url}/model/info`) quand il répond, sinon au nom.
+- Un modèle Claude servi par un fournisseur (proxy LiteLLM devant le pont Claude) n'est
+  jamais « local », quel que soit le drapeau du fournisseur : il passe par Internet.
 
 Nom d'un modèle : `<fournisseur>/<modèle>` (ex. `ollama/gemma4:e4b`,
 `litellm/gpt-4o`). Un nom sans fournisseur connu désigne le fournisseur `ollama`
@@ -112,17 +116,48 @@ async def _ollama_models(provider: Provider) -> list[dict]:
     return sorted((m for m in found if m), key=lambda m: m["sizeGb"])
 
 
+# Modes LiteLLM d'un modèle qui converse (les autres : embedding, image, audio…)
+CHAT_MODES = {"chat", "completion", "responses"}
+# Sans `mode` : modèles écartés au nom (embeddings, images, audio)
+NOT_CHAT_WORDS = (
+    "embed", "bge", "whisper", "tts", "dall-e", "moderation", "image", "rerank",
+)  # fmt: skip
+
+
+async def _litellm_modes(provider: Provider) -> dict[str, str]:
+    """`mode` de chaque modèle selon LiteLLM ; {} pour une autre API (route absente)."""
+    try:
+        response = await client(provider).get("/model/info", timeout=DISCOVERY_TIMEOUT)
+        response.raise_for_status()
+        data = response.json().get("data", [])
+    except (httpx.HTTPError, ValueError, AttributeError):
+        return {}
+    modes = {}
+    for entry in data if isinstance(data, list) else []:
+        info = entry.get("model_info") if isinstance(entry, dict) else None
+        if isinstance(info, dict) and entry.get("model_name") and info.get("mode"):
+            modes[str(entry["model_name"])] = str(info["mode"])
+    return modes
+
+
+def converses(model_id: str, modes: dict[str, str]) -> bool:
+    mode = modes.get(model_id)
+    if mode:
+        return mode in CHAT_MODES
+    return not any(word in model_id.lower() for word in NOT_CHAT_WORDS)
+
+
+def serves_claude(model_id: str) -> bool:
+    """Modèle Claude servi par un fournisseur (ex. `claude-sonnet` d'un LiteLLM)."""
+    return model_id.lower().rsplit("/", 1)[-1].startswith("claude")
+
+
 async def _openai_models(provider: Provider) -> list[dict]:
     response = await client(provider).get("/models", timeout=DISCOVERY_TIMEOUT)
     response.raise_for_status()
     ids = sorted(m["id"] for m in response.json().get("data", []) if m.get("id"))
-    # Les API externes listent aussi embeddings, images, audio : on les écarte au nom
-    skip = ("embed", "whisper", "tts", "dall-e", "moderation", "image", "rerank")
-    return [
-        {"model": i, "loaded": True}
-        for i in ids
-        if not any(word in i.lower() for word in skip)
-    ]
+    modes = await _litellm_modes(provider)
+    return [{"model": i, "loaded": True} for i in ids if converses(i, modes)]
 
 
 async def probe(provider: Provider) -> tuple[list[dict], str | None, float]:
@@ -163,7 +198,7 @@ async def list_models(allow_external: bool, force: bool = False) -> list[dict]:
                         "provider": provider.type,
                         "providerId": provider.id,
                         "providerName": provider.name,
-                        "local": provider.local,
+                        "local": provider.local and not serves_claude(model["model"]),
                     }
                 )
         _cache = (time.monotonic(), models, status)
