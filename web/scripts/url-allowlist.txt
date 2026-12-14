@@ -17,3 +17,11 @@ https://discourse.threejs.org/
 http://ollama:11434
 https://api.exemple.com/v1
 http://serveur:8000/mcp
+# Identifiants de types et de modèles d'ELK (disposition des schémas) : espaces de noms
+# XML Schema et EMF écrits dans le code, jamais chargés
+http://www.w3.org/2001/
+http://www.eclipse.org/elk/ElkGraph
+http://www.eclipse.org/emf/
+http:///org/eclipse/emf/ecore/util/ExtendedMetaData
+# Lien d'aide dans un message d'erreur du chargeur CommonJS de Rolldown (texte seulement)
+https://rolldown.rs/in-depth/

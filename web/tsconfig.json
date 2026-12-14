@@ -13,7 +13,8 @@
   ],
   "compilerOptions": {
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "cytoscape-elk": ["./src/types/cytoscape-elk"]
     }
   }
 }

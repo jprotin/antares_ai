@@ -104,6 +104,7 @@ import veille_access
 import veille_journal
 import veille_sources
 import veille_votes
+import visuals
 import voicecode
 import voices
 import web
@@ -1415,6 +1416,9 @@ async def prepare(
         else:
             messages = rag.add_system(messages, web.OFFLINE_RULES)
             prefix = web.OFFLINE_NOTICE
+    # Schéma demandé : format ```schema dessiné par l'interface (ADR 0017)
+    if asked and visuals.wanted(asked):
+        messages = rag.add_system(messages, visuals.rules(spoken))
     usage["prefix"] = prefix
     last_turn.update(
         web=(

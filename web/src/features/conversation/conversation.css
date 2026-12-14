@@ -606,4 +606,99 @@
   .line--rich .line__text :is(ul, ol) {
     list-style: revert;
   }
+
+  /* --- Schémas (```schema, dessinés par Cytoscape, cf. SchemaView) ----------- */
+
+  .md-part > :first-child {
+    margin-top: 0;
+  }
+  .md-part > :last-child {
+    margin-bottom: 0;
+  }
+
+  .schema-view {
+    margin: 0.8rem 0;
+    border: 1px solid var(--panel-border);
+    border-radius: 12px;
+    background: var(--panel);
+    overflow: hidden;
+  }
+
+  .schema-view__bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.25rem 0.5rem;
+    padding: 0.35rem 0.4rem 0.35rem 0.85rem;
+    border-bottom: 1px solid var(--panel-border);
+  }
+
+  .schema-view__title {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .schema-view__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.15rem;
+  }
+
+  /* Cytoscape exige un conteneur positionné (sa propre balise <style> est évitée
+     pour la CSP, cf. schemaRenderer) */
+  .schema-view__canvas,
+  .__________cytoscape_container {
+    position: relative;
+  }
+
+  .schema-view .schema-view__canvas {
+    height: 260px;
+    background-image: radial-gradient(
+      color-mix(in srgb, var(--faint) 35%, transparent) 1px,
+      transparent 1px
+    );
+    background-size: 18px 18px;
+  }
+
+  .schema-dialog .schema-view__canvas {
+    border: 1px solid var(--panel-border);
+    border-radius: 10px;
+    background: var(--panel);
+  }
+
+  .schema-view__status {
+    margin: 0;
+    padding: 0.6rem 0.85rem;
+    font-size: 0.8rem;
+    color: var(--muted-text);
+  }
+
+  .schema-view__status--error {
+    color: var(--danger);
+  }
+
+  .schema-view__code {
+    margin: 0;
+    max-height: 18rem;
+    overflow: auto;
+    padding: 0.7rem 0.85rem;
+    border-top: 1px solid var(--panel-border);
+    background: var(--code-bg);
+    color: var(--code-text);
+    font-size: 0.75rem;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .schema-view[data-state="ready"] .schema-view__canvas {
+      animation: schema-in 220ms ease-out;
+    }
+  }
+
+  @keyframes schema-in {
+    from {
+      opacity: 0;
+    }
+  }
 }
