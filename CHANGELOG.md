@@ -94,6 +94,10 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
 ### Corrigé
 
+- Conversation pendant un appel : les réponses s'affichaient en texte brut (`**`, `#`,
+  tableaux) quand le modèle écrit du Markdown malgré la consigne orale (Qwen4). Elles
+  passent désormais par le même rendu que l'écrit ; la voix, elle, ne lit toujours pas
+  les symboles. Références des sources toujours réservées à l'écrit.
 - Veille : une conversation écrite était prise pour un appel vocal ; le passage manuel
   était refusé (« Appel vocal en cours ») et le passage programmé reporté jusqu'à 15 min.
   Seuls les tours vocaux comptent désormais (`voice_at` de `/api/turn/last`).
