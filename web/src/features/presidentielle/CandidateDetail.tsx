@@ -1,7 +1,7 @@
 // Fiche détaillée d'un candidat, dans la sous-page Candidats (pas d'adresse propre) :
-// les thèmes servis dans leur ordre (ceux de la grille, sinon ceux déduits des mesures),
-// chaque citation avec sa nature et sa source ; « Autres mesures » pour un thème absent
-// de la liste, « Aucune mesure relue à ce jour » pour une fiche sans mesure ;
+// les thèmes servis dans leur ordre (ceux de la banque du quiz, sinon ceux déduits des
+// mesures), chaque citation avec sa nature et sa source ; « Autres mesures » pour un
+// thème absent de la liste, « Aucune mesure relue à ce jour » pour une fiche sans mesure ;
 // rubrique des votes pour un parlementaire seulement. Onglets « Fiche » et « Évolution »
 // (versions de la fiche, documents de programme), identiques pour chaque candidat. À
 // l'ouverture, le focus va sur le nom (titre de la fiche) et la fiche défile en haut.

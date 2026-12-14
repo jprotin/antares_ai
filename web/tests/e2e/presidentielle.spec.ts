@@ -4,12 +4,13 @@
 // hostile, bandeaux, page Méthode, gardes (hors origine, CSP, erreurs JS). Lot 2
 // (P27-E-20 à P27-E-26) : assistant, citations seules, refus, attente pendant un appel,
 // thème des fiches hors quiz.
-// Lot 3 (P27-E-30 à P27-E-40) : quiz et rapport, réponses gardées dans le navigateur.
+// Quiz dynamique (P27-E-30 à P27-E-40) : tirage dans la banque, échelle d'accord,
+// rapport, tirage et réponses gardés dans le navigateur.
 // Lot 4b (P27-E-41 à P27-E-43) : « nouvelle source à relire » au propriétaire seulement,
 // positions des votes réels. Lot 5 (P27-E-50 et P27-E-51) : entre-deux-tours (liste
 // réduite aux 2 qualifiés) et archive (bandeau « base figée au 2 mai 2027 »).
 // Évolution (P27-E-60 à P27-E-63) : frise des versions de la fiche, comparaison des
-// versions d'un programme, même gabarit pour tous. Base sans grille (P27-E-64 et
+// versions d'un programme, même gabarit pour tous. Base sans banque (P27-E-64 et
 // P27-E-65) : thèmes déduits des mesures, 27 fiches d'identité sans mesure. Mesure
 // retirée pour erreur (P27-E-66) : date du retrait seulement, dans toute la frise.
 import { readFileSync } from "node:fs";
@@ -213,7 +214,7 @@ test.describe("présidentielle 2027 @mock @presidentielle", () => {
     await expect(page.locator("body")).not.toContainText(/pressenti/i);
   });
 
-  test("P27-E-06 : fiche à dix thèmes dans l'ordre de la grille, puis les deux hors quiz", async ({
+  test("P27-E-06 : fiche à dix thèmes dans l'ordre de la banque, puis les deux hors quiz", async ({
     page,
   }) => {
     await openCandidates(page);
@@ -361,22 +362,41 @@ test.describe("présidentielle 2027 @mock @presidentielle", () => {
     await page.goto("./#/presidentielle-2027/methode");
     const methode = page.getByTestId("presidentielle-methode");
     await expect(methode).toContainText(
-      "accords ÷ questions répondues où il a une position connue",
+      "Accord sur une proposition = 1 − |votre réponse − sa position| ÷ 4",
     );
-    await expect(methode).toContainText("au moins 10 questions");
+    await expect(methode).toContainText("au moins 5 propositions répondues");
+    await expect(methode).toContainText(
+      "« position connue sur n propositions »",
+    );
+    // Banque, tirage et règles contre la détection du candidat
+    await expect(methode.locator('[data-methode="banque"]')).toContainText(
+      "40 propositions, 4 par thème, présentées thème par thème",
+    );
+    await expect(methode.locator('[data-methode="banque"]')).toContainText(
+      "deux exemples concrets, toujours en paire",
+    );
+    await expect(methode.locator('[data-methode="banque"]')).toContainText(
+      "« 10 propositions de plus »",
+    );
+    await expect(
+      methode.locator('[data-methode="anti-detection"]'),
+    ).toContainText("au moins 2 candidats en lice sont « pour »");
+    await expect(
+      methode.locator('[data-methode="anti-detection"]'),
+    ).toContainText("aucun chiffre");
     const rows = page
       .getByTestId("presidentielle-exemples")
       .locator("tbody tr");
-    await expect(rows).toHaveCount(4);
-    await expect(rows.nth(0)).toContainText("A : 60 %, « sur 15 questions »");
-    await expect(rows.nth(1)).toContainText(
-      "B : « données insuffisantes (6 questions) », pas 100 %",
+    await expect(rows).toHaveCount(7);
+    await expect(rows.nth(1)).toContainText("Accord 1 − 1 ÷ 4 = 0,75");
+    await expect(rows.nth(4)).toContainText(
+      "A : 75 %, « sur 12 propositions »",
     );
-    await expect(rows.nth(2)).toContainText(
-      "Désaccord pour A et C ; B inchangé",
+    await expect(rows.nth(5)).toContainText(
+      "B : « position connue sur 4 propositions », pas 100 %",
     );
-    await expect(rows.nth(3)).toContainText(
-      "Question retirée du calcul de tous les candidats",
+    await expect(rows.nth(6)).toContainText(
+      "Proposition retirée du calcul de tous les candidats",
     );
     // Thèmes des fiches : ceux du quiz, puis les deux hors quiz, signalés
     await expect(methode.locator("[data-theme-methode]")).toHaveCount(12);
@@ -839,70 +859,98 @@ test.describe("présidentielle 2027 @mock @presidentielle", () => {
     });
   });
 
-  test.describe("quiz (lot 3)", () => {
-    type QuizOption = { id: string; libelle: string; speciale: boolean };
-    type QuizQuestion = {
+  test.describe("quiz dynamique", () => {
+    type Position = {
+      candidat: string;
+      position: "pour" | "contre";
+      mesure: Record<string, unknown>;
+    };
+    type Proposition = {
       id: string;
-      eligible: boolean;
-      options: QuizOption[];
+      theme: string;
+      texte: string;
+      explication?: string | null;
+      exemples?: { partisans: string; opposants: string } | null;
+      tirable: boolean;
+      positions: Position[];
     };
     type Quiz = {
       version: string;
-      grille_version: string;
-      themes: { id: string; questions: QuizQuestion[] }[];
-      rattachements: unknown[];
+      banque_version: string;
+      axes: { theme: string; libelle: string }[];
+      propositions: Proposition[];
     };
     const QUIZ_KEY = "antares.presidentielle.quiz";
     const ALINE = "aline-fictiva";
     const BRUNO = "bruno-demonstra";
     const CARLA = "carla-exemplia";
-    // Une mesure existante de chaque fiche (citation et source dans le détail)
-    const MESURE: Record<string, string> = {
-      [ALINE]: "eco-impot",
-      [BRUNO]: "eco-impot",
-      [CARLA]: "eco-bareme",
-    };
+    const ECHELLE = [
+      "d-accord",
+      "plutot-d-accord",
+      "plutot-pas-d-accord",
+      "pas-d-accord",
+      "sans-avis",
+    ];
 
-    // Grille de démonstration, les 20 questions rendues éligibles ; positions écrites
-    // pour rejouer les exemples de la spec (Aline : 9 accords sur 15 ; Bruno : 6 accords
-    // sur 6 ; Carla : 11 sur 12)
     const quizBase = (): Quiz => read("presidentielle_quiz");
-    const questionsOf = (quiz: Quiz) => quiz.themes.flatMap((t) => t.questions);
-    const ordinary = (q: QuizQuestion) => q.options.filter((o) => !o.speciale);
 
+    // Banque de démonstration, toutes les propositions validées rendues tirables et
+    // complétées à 8 par thème (5 en économie), soit 77 : 40 tirées, 4 par thème ;
+    // Aline « pour » partout, Carla « contre » partout, Bruno « pour » en économie
+    // seulement (4 propositions tirées, sous le seuil de 5)
     function scenario() {
       const quiz = quizBase();
-      for (const q of questionsOf(quiz)) q.eligible = true;
-      const qs = questionsOf(quiz);
-      const opt = (i: number, k: number) =>
-        (ordinary(qs[i] as QuizQuestion)[k] as QuizOption).id;
-      const id = (i: number) => (qs[i] as QuizQuestion).id;
-      const link = (i: number, candidat: string, k: number) => ({
-        question: id(i),
-        candidat,
-        option: opt(i, k),
-        mesure_id: MESURE[candidat] as string,
-      });
-      quiz.rattachements = [
-        ...[...Array(15).keys(), 16, 17, 18].map((i) => link(i, ALINE, 0)),
-        ...[...Array(6).keys()].map((i) => link(i, BRUNO, 0)),
-        ...[...Array(11).keys()].map((i) => link(i, CARLA, i < 9 ? 0 : 1)),
-        link(11, CARLA, 2),
-      ];
-      // Réponses : 0 à 8 accord avec Aline ; 9 à 13 et 15 autre option ; 14 « aucune » ;
-      // 16 et 17 « sans avis » ; 18 et 19 sans réponse
-      const answers = new Map<string, string | null>();
-      qs.forEach((_, i) => {
-        let value: string | null;
-        if (i < 9) value = opt(i, 0);
-        else if (i === 14) value = "aucune";
-        else if (i < 16) value = opt(i, 1);
-        else if (i < 18) value = "sans-avis";
-        else value = null;
-        answers.set(id(i), value);
-      });
-      return { quiz, answers };
+      const modele = quiz.propositions[0] as Quiz["propositions"][number];
+      for (const axe of quiz.axes) {
+        const cible = axe.theme === "economie" ? 5 : 8;
+        const deja = quiz.propositions.filter((p) => p.theme === axe.theme);
+        for (let n = deja.length; n < cible; n += 1)
+          quiz.propositions.push({
+            ...modele,
+            id: `${axe.theme}-${String(101 + n).padStart(3, "0")}`,
+            theme: axe.theme,
+            texte: `Proposition supplémentaire ${n + 1} du thème ${axe.libelle}.`,
+          });
+      }
+      const mesure = (candidat: string) =>
+        (
+          quiz.propositions
+            .flatMap((p) => p.positions)
+            .find((p) => p.candidat === candidat) as Position
+        ).mesure;
+      for (const p of quiz.propositions) {
+        p.tirable = true;
+        p.positions = [
+          { candidat: ALINE, position: "pour", mesure: mesure(ALINE) },
+          ...(p.theme === "economie"
+            ? [
+                {
+                  candidat: BRUNO,
+                  position: "pour" as const,
+                  mesure: mesure(BRUNO),
+                },
+              ]
+            : []),
+          { candidat: CARLA, position: "contre", mesure: mesure(CARLA) },
+        ];
+      }
+      return quiz;
     }
+
+    // Réponse selon le rang présenté (indépendante du tirage) : 0 à 17 « d'accord », 18
+    // à 27 « plutôt pas d'accord », 28 à 31 « pas d'accord », 32 à 35 « sans avis », 36
+    // à 39 sans réponse. Aline (pour) : (18 + 10 × 0,25) / 32 = 64 % ; Carla (contre) :
+    // (10 × 0,75 + 4) / 32 = 36 %
+    const answerAt = (i: number): string | null =>
+      i < 18
+        ? "d-accord"
+        : i < 28
+          ? "plutot-pas-d-accord"
+          : i < 32
+            ? "pas-d-accord"
+            : i < 36
+              ? "sans-avis"
+              : null;
 
     const card = (page: Page) => page.getByTestId("presidentielle-quiz");
     const report = (page: Page) => page.getByTestId("presidentielle-rapport");
@@ -928,24 +976,45 @@ test.describe("présidentielle 2027 @mock @presidentielle", () => {
         .click();
     }
 
-    // Répond à toutes les questions, dans l'ordre présenté, d'après la table des réponses
-    async function answerAll(page: Page, answers: Map<string, string | null>) {
+    // Répond aux 40 propositions, dans l'ordre présenté
+    async function answerAll(page: Page, total = 40) {
       const seen: string[] = [];
-      for (let i = 0; i < answers.size; i += 1) {
+      for (let i = 0; i < total; i += 1) {
         await expect(card(page).locator("[data-position]")).toHaveText(
-          `Question ${i + 1} sur ${answers.size}`,
+          `Proposition ${i + 1} sur ${total}`,
         );
-        const id = await currentQuestion(page);
-        seen.push(id);
-        const value = answers.get(id);
+        seen.push(await currentQuestion(page));
+        const value = answerAt(i);
         if (value) await choose(page, value);
-        const last = i === answers.size - 1;
+        const last = i === total - 1;
         await card(page)
           .getByRole("button", { name: last ? "Voir le rapport" : "Suivant" })
           .click();
       }
       await expect(report(page)).toBeVisible();
       return seen;
+    }
+
+    // Passe les propositions de from à to (rangs 1…), sans répondre, jusqu'au rapport
+    async function clickThrough(page: Page, from: number, to: number) {
+      for (let i = from; i <= to; i += 1) {
+        await expect(card(page).locator("[data-position]")).toHaveText(
+          `Proposition ${i} sur ${to}`,
+        );
+        await card(page)
+          .getByRole("button", {
+            name: i === to ? "Voir le rapport" : "Suivant",
+          })
+          .click();
+      }
+      await expect(report(page)).toBeVisible();
+    }
+
+    // Détail du rapport : tous les thèmes et toutes les propositions dépliés
+    async function expandDetail(page: Page) {
+      const detail = page.getByTestId("presidentielle-detail-quiz");
+      await detail.getByRole("button", { name: "Tout déplier" }).click();
+      return detail;
     }
 
     async function forceValue(page: Page, value: number) {
@@ -1001,14 +1070,16 @@ test.describe("présidentielle 2027 @mock @presidentielle", () => {
           return xhr0.call(this, body);
         };
       });
-      const { quiz, answers } = scenario();
-      api.set("presidentielle/quiz", quiz);
+      api.set("presidentielle/quiz", scenario());
       await openQuiz(page);
       const start = api.calls.length;
-      await answerAll(page, answers);
-      await page.getByRole("button", { name: "Trier par proximité" }).click();
-      await report(page).getByRole("button", { name: "Effacer" }).click();
+      const seen = await answerAll(page);
+      await page.getByRole("button", { name: "Ordre tiré au sort" }).click();
+      await report(page)
+        .getByRole("button", { name: "Nouveau tirage" })
+        .click();
       await expect(card(page)).toBeVisible();
+      await page.getByRole("button", { name: "Effacer", exact: true }).click();
 
       const after = api.calls.slice(start);
       expect(after.filter((c) => c.method !== "GET")).toEqual([]);
@@ -1016,7 +1087,7 @@ test.describe("présidentielle 2027 @mock @presidentielle", () => {
         after.filter((c) => c.path.startsWith("/api/presidentielle")),
       ).toEqual([]);
       // Avant le quiz : seules la base, la méta, les nouveautés du propriétaire et la
-      // grille sont lues
+      // banque sont lues
       const before = new Set(
         api.calls
           .slice(0, start)
@@ -1041,14 +1112,11 @@ test.describe("présidentielle 2027 @mock @presidentielle", () => {
             }
           ).__sent,
       );
-      const options = [...answers.values()].filter(
-        (v): v is string => v !== null && v !== "aucune" && v !== "sans-avis",
-      );
       for (const item of sent) {
         expect(item.kind).not.toBe("beacon");
-        for (const option of options) {
-          expect(item.url).not.toContain(option);
-          expect(item.body).not.toContain(option);
+        for (const word of [...ECHELLE, ...seen]) {
+          expect(item.url).not.toContain(word);
+          expect(item.body).not.toContain(word);
         }
         expect(item.body).not.toContain("reponses");
       }
@@ -1057,149 +1125,196 @@ test.describe("présidentielle 2027 @mock @presidentielle", () => {
       expect(guards.pageErrors).toEqual([]);
     });
 
-    test("P27-E-32 : réponses dans le navigateur seulement", async ({
+    test("P27-E-32 : tirage et réponses dans le navigateur seulement, repris tels quels", async ({
       page,
     }) => {
-      const { quiz, answers } = scenario();
+      const quiz = scenario();
       api.set("presidentielle/quiz", quiz);
       await openQuiz(page);
-      await answerAll(page, answers);
+      const seen = await answerAll(page);
       const saved = JSON.parse((await stored(page)) as string);
       expect(saved.base_version).toBe(quiz.version);
-      expect(saved.grille_version).toBe(quiz.grille_version);
-      expect(Object.keys(saved.reponses)).toHaveLength(18);
+      expect(saved.banque_version).toBe(quiz.banque_version);
+      expect(saved.tirage).toEqual(seen);
+      expect(Object.keys(saved.reponses)).toHaveLength(36);
       expect(saved.termine_le).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-      expect(saved.ordre_questions).toHaveLength(20);
+      // Tirage équilibré : 4 propositions par thème, toutes différentes, présentées
+      // thème par thème
+      const themes = new Map<string, number>();
+      for (const id of seen) {
+        const theme = id.replace(/-\d+$/, "");
+        themes.set(theme, (themes.get(theme) ?? 0) + 1);
+      }
+      expect(new Set(seen).size).toBe(40);
+      expect([...themes.values()]).toEqual(Array(10).fill(4));
+      const suites = seen.filter(
+        (id, i) => i === 0 || id.split("-")[0] !== seen[i - 1]?.split("-")[0],
+      );
+      expect(suites).toHaveLength(10);
       const elsewhere = await page.evaluate(() => ({
         session: JSON.stringify({ ...window.sessionStorage }),
         cookies: document.cookie,
       }));
-      for (const id of answers.keys()) {
+      for (const id of seen) {
         expect(elsewhere.session).not.toContain(id);
         expect(elsewhere.cookies).not.toContain(id);
       }
-      // Réouverture : même ordre, rapport repris
+      // Réouverture : même tirage, rapport repris
       await page.reload();
       await expect(report(page)).toBeVisible();
       await page.getByRole("button", { name: "Modifier mes réponses" }).click();
-      expect(await currentQuestion(page)).toBe(saved.ordre_questions[0]);
+      expect(await currentQuestion(page)).toBe(seen[0]);
     });
 
-    test("P27-E-33 : retour en arrière, réponse précédente modifiable ; options spéciales en dernier", async ({
+    test("P27-E-33 : échelle d'accord, « sans avis » en dernier, retour en arrière, clavier", async ({
       page,
     }) => {
-      const { quiz } = scenario();
-      api.set("presidentielle/quiz", quiz);
+      api.set("presidentielle/quiz", scenario());
       await openQuiz(page);
       const first = await currentQuestion(page);
-      const question = questionsOf(quiz).find((q) => q.id === first);
-      const [a, b] = ordinary(question as QuizQuestion).map((o) => o.id);
-      // « Aucune » puis « sans avis » en dernier
       const shown = await card(page)
         .locator("[data-option]")
         .evaluateAll((nodes) =>
           nodes.map((n) => n.getAttribute("data-option")),
         );
-      expect(shown.slice(-2)).toEqual(["aucune", "sans-avis"]);
+      expect(shown).toEqual(ECHELLE);
+      await expect(card(page).locator("label")).toHaveText([
+        "D'accord",
+        "Plutôt d'accord",
+        "Plutôt pas d'accord",
+        "Pas d'accord",
+        "Sans avis",
+      ]);
       await expect(
         card(page).getByRole("button", { name: "Précédent" }),
       ).toBeDisabled();
 
-      await choose(page, a as string);
+      await choose(page, "d-accord");
       await card(page).getByRole("button", { name: "Suivant" }).click();
       await expect(card(page)).not.toHaveAttribute("data-question", first);
       await card(page).getByRole("button", { name: "Précédent" }).click();
       await expect(card(page)).toHaveAttribute("data-question", first);
       const radio = (option: string) =>
         card(page).locator(`[data-option="${option}"] [role="radio"]`);
-      await expect(radio(a as string)).toHaveAttribute("aria-checked", "true");
-      await choose(page, b as string);
-      await expect(radio(b as string)).toHaveAttribute("aria-checked", "true");
-      await expect(radio(a as string)).toHaveAttribute("aria-checked", "false");
+      await expect(radio("d-accord")).toHaveAttribute("aria-checked", "true");
+      await choose(page, "pas-d-accord");
+      await expect(radio("pas-d-accord")).toHaveAttribute(
+        "aria-checked",
+        "true",
+      );
+      await expect(radio("d-accord")).toHaveAttribute("aria-checked", "false");
       const saved = JSON.parse((await stored(page)) as string);
-      expect(saved.reponses[first]).toBe(b);
+      expect(saved.reponses[first]).toBe("pas-d-accord");
 
       // Au clavier : flèches dans le groupe, Entrée sur « Suivant »
       // Radix déplace le focus au tour suivant et ne coche l'option que si la flèche
       // est encore enfoncée : touche relâchée seulement après le déplacement
-      await radio(b as string).focus();
+      await radio("pas-d-accord").focus();
       await page.keyboard.down("ArrowDown");
-      await expect(radio(b as string)).not.toBeFocused();
+      await expect(radio("pas-d-accord")).not.toBeFocused();
       await page.keyboard.up("ArrowDown");
       await expect(
         card(page).locator('[role="radio"][aria-checked="true"]'),
       ).toHaveCount(1);
-      await expect(radio(b as string)).toHaveAttribute("aria-checked", "false");
+      await expect(radio("pas-d-accord")).toHaveAttribute(
+        "aria-checked",
+        "false",
+      );
       await card(page).getByRole("button", { name: "Suivant" }).focus();
       await page.keyboard.press("Enter");
       await expect(card(page)).not.toHaveAttribute("data-question", first);
-      // Le focus suit la question : son énoncé
+      // Le focus suit la proposition : son texte
       await expect(card(page).locator("h3")).toBeFocused();
     });
 
-    test("P27-E-34, P27-E-35 et P27-E-36 : exemples 1 et 2, ordre tiré, tri à la demande", async ({
+    test("P27-E-34, P27-E-35 et P27-E-36 : proximité calculée, classement, ordre tiré à la demande", async ({
       page,
     }) => {
       const value = 2 ** 31;
       await forceValue(page, value);
-      const { quiz, answers } = scenario();
-      api.set("presidentielle/quiz", quiz);
+      api.set("presidentielle/quiz", scenario());
       await openQuiz(page);
-      await answerAll(page, answers);
+      await answerAll(page);
       const drawn = drawnParticipants(value);
-      expect(await rowOrder(page)).toEqual(drawn);
+      // Classement par défaut : proximité décroissante, sous le seuil en fin
+      expect(await rowOrder(page)).toEqual([ALINE, CARLA, BRUNO]);
       const row = (id: string) =>
         rows(page).and(page.locator(`[data-candidat="${id}"]`));
       await expect(row(ALINE).locator("[data-score]")).toHaveText(
-        "60 %, sur 15 questions",
+        "64 %, sur 32 propositions",
       );
       await expect(row(ALINE).getByRole("progressbar")).toHaveAttribute(
         "aria-label",
-        "Aline Fictiva : 60 %, sur 15 questions",
+        "Aline Fictiva : 64 %, sur 32 propositions",
+      );
+      await expect(row(CARLA).locator("[data-score]")).toHaveText(
+        "36 %, sur 32 propositions",
       );
       await expect(row(BRUNO).locator("[data-score]")).toHaveText(
-        "données insuffisantes (6 questions)",
+        /^position connue sur [0-4] propositions?$/,
       );
       await expect(row(BRUNO).getByRole("progressbar")).toHaveCount(0);
-      await expect(row(BRUNO)).not.toContainText("100 %");
-      await expect(row(CARLA).locator("[data-score]")).toHaveText(
-        "92 %, sur 12 questions",
-      );
       // Candidat retiré absent
       await expect(rows(page)).toHaveCount(3);
 
-      // Tri seulement à la demande ; retour à l'ordre tiré
-      const sort = page.getByRole("button", { name: "Trier par proximité" });
-      await expect(sort).toHaveAttribute("aria-pressed", "false");
-      await sort.click();
-      await expect(sort).toHaveAttribute("aria-pressed", "true");
-      expect(await rowOrder(page)).toEqual([CARLA, ALINE, BRUNO]);
-      await sort.click();
-      await expect(sort).toHaveAttribute("aria-pressed", "false");
+      // Ordre tiré au sort à la demande ; retour au classement
+      const tire = page.getByRole("button", { name: "Ordre tiré au sort" });
+      await expect(tire).toHaveAttribute("aria-pressed", "false");
+      await tire.click();
+      await expect(tire).toHaveAttribute("aria-pressed", "true");
       expect(await rowOrder(page)).toEqual(drawn);
+      await tire.click();
+      await expect(tire).toHaveAttribute("aria-pressed", "false");
+      expect(await rowOrder(page)).toEqual([ALINE, CARLA, BRUNO]);
 
-      // Barres à deux pôles : décompte écrit par thème ; détail avec mesure et source
+      // Blocs par thème : un par thème, classement sur les propositions du thème
+      const blocs = page.getByTestId("presidentielle-theme-bloc");
+      await expect(blocs).toHaveCount(10);
+      const sante = blocs.and(page.locator('[data-quiz-theme="sante"]'));
+      await expect(sante.locator(`[data-candidat="${ALINE}"]`)).toBeVisible();
+      // Bruno n'a de position qu'en économie
+      await expect(sante.locator(`[data-candidat="${BRUNO}"]`)).toHaveCount(0);
+      await expect(
+        blocs
+          .and(page.locator('[data-quiz-theme="economie"]'))
+          .locator(`[data-candidat="${BRUNO}"]`),
+      ).toHaveCount(1);
+
+      // Barres à deux pôles : décompte écrit par thème ; détail avec position,
+      // citation et source pour chaque candidat
       const poles = page.getByTestId("presidentielle-pole");
       await expect(poles).toHaveCount(10);
       for (const text of await poles
         .locator("[data-decompte]")
         .allTextContents())
-        expect(text).toMatch(/^\d+ vers .+, \d+ vers .+, \d+ mixte$/);
+        expect(text).toMatch(/^\d+ vers .+, \d+ vers .+$/);
       const detail = page.getByTestId("presidentielle-detail-quiz");
-      await expect(detail.locator("[data-question]")).toHaveCount(20);
+      // Replié d'abord : un accordéon par thème
+      await expect(detail.locator("[data-detail-theme]")).toHaveCount(10);
+      await expect(detail.locator("[data-question]")).toHaveCount(0);
+      await expandDetail(page);
+      await expect(detail.locator("[data-question]")).toHaveCount(40);
+      const premiere = detail.locator("[data-question]").first();
       await expect(
-        detail.locator(".presidentielle-citation").first(),
-      ).toBeVisible();
+        premiere.locator(`[data-candidat="${ALINE}"] [data-position-candidat]`),
+      ).toHaveText("pour");
+      await expect(
+        premiere.locator(`[data-candidat="${CARLA}"] [data-position-candidat]`),
+      ).toHaveText("contre");
+      await expect(
+        premiere.locator(".presidentielle-citation"),
+      ).not.toHaveCount(0);
       await expect(detail.locator("[data-source]").first()).toBeVisible();
+      await expect(detail).toContainText("Pas de position connue");
+      await expect(report(page).locator("[data-incomplets]")).toHaveCount(0);
     });
 
     test("P27-E-37 : vocabulaire interdit absent", async ({ page }) => {
-      const { quiz, answers } = scenario();
-      api.set("presidentielle/quiz", quiz);
+      api.set("presidentielle/quiz", scenario());
       await openQuiz(page);
       const words = /recommandé|votre candidat|gagnant/i;
       expect(await page.locator("main").innerText()).not.toMatch(words);
-      await answerAll(page, answers);
+      await answerAll(page);
       expect(await page.locator("main").innerText()).not.toMatch(words);
     });
 
@@ -1207,12 +1322,11 @@ test.describe("présidentielle 2027 @mock @presidentielle", () => {
       page,
     }) => {
       api.set("presidentielle/meta", { ...meta(), sharing: true, guest: true });
-      const { quiz, answers } = scenario();
-      api.set("presidentielle/quiz", quiz);
+      api.set("presidentielle/quiz", scenario());
       await openQuiz(page);
       await expect(notice(page, "invite")).toBeVisible();
       const start = api.calls.length;
-      await answerAll(page, answers);
+      await answerAll(page);
       await expect(rows(page)).toHaveCount(3);
       expect(api.calls.slice(start)).toEqual([]);
       expect(
@@ -1220,17 +1334,16 @@ test.describe("présidentielle 2027 @mock @presidentielle", () => {
       ).toEqual([]);
     });
 
-    test("P27-E-39 : « Effacer » supprime la clé et rend un quiz vierge", async ({
+    test("P27-E-39 : « Effacer » supprime la clé ; « Nouveau tirage » repart à zéro", async ({
       page,
     }) => {
-      const { quiz, answers } = scenario();
-      api.set("presidentielle/quiz", quiz);
+      api.set("presidentielle/quiz", scenario());
       await openQuiz(page);
-      await answerAll(page, answers);
+      await answerAll(page);
       expect(await stored(page)).not.toBeNull();
       await report(page).getByRole("button", { name: "Effacer" }).click();
       await expect(card(page).locator("[data-position]")).toHaveText(
-        "Question 1 sur 20",
+        "Proposition 1 sur 40",
       );
       expect(await stored(page)).toBeNull();
       await expect(
@@ -1238,19 +1351,139 @@ test.describe("présidentielle 2027 @mock @presidentielle", () => {
       ).toHaveCount(0);
       await page.reload();
       await expect(card(page).locator("[data-position]")).toHaveText(
-        "Question 1 sur 20",
+        "Proposition 1 sur 40",
       );
       await expect(report(page)).toHaveCount(0);
       expect(await stored(page)).toBeNull();
+
+      // Nouveau tirage : écrit tout de suite, réponses vides
+      await choose(page, "d-accord");
+      await page.getByRole("button", { name: "Nouveau tirage" }).click();
+      const saved = JSON.parse((await stored(page)) as string);
+      expect(saved.reponses).toEqual({});
+      expect(saved.termine_le).toBeNull();
+      expect(saved.tirage).toHaveLength(40);
+      await expect(card(page).locator("[data-position]")).toHaveText(
+        "Proposition 1 sur 40",
+      );
+      await expect(
+        card(page).locator('[role="radio"][aria-checked="true"]'),
+      ).toHaveCount(0);
     });
 
-    test("« Revenir au rapport » et « Effacer » depuis les questions", async ({
+    test("« 10 propositions de plus » : ajoutées au tirage, rapport recalculé, puis désactivé", async ({
       page,
     }) => {
-      const { quiz, answers } = scenario();
+      const quiz = scenario();
       api.set("presidentielle/quiz", quiz);
       await openQuiz(page);
-      await answerAll(page, answers);
+      const seen = await answerAll(page);
+      const more = report(page).getByRole("button", {
+        name: "10 propositions de plus",
+      });
+      await expect(more).toBeEnabled();
+      await expect(report(page).locator("[data-plus-note]")).toHaveCount(0);
+      await more.click();
+      // Le questionnaire reprend sur la première ajoutée
+      await expect(card(page).locator("[data-position]")).toHaveText(
+        "Proposition 41 sur 50",
+      );
+      await expect(card(page).getByRole("heading", { level: 3 })).toBeFocused();
+      const saved = JSON.parse((await stored(page)) as string);
+      expect(saved.tirage).toHaveLength(50);
+      expect(saved.tirage.slice(0, 40)).toEqual(seen);
+      expect(Object.keys(saved.reponses)).toHaveLength(36);
+      const ajout: string[] = saved.tirage.slice(40);
+      expect(ajout.some((id) => seen.includes(id))).toBe(false);
+      // Chaque thème a encore une proposition : 1 par thème
+      expect(new Set(ajout.map((id) => id.replace(/-\d+$/, ""))).size).toBe(10);
+      // Rechargement en pleine prolongation : rapport, puis reprise sur la première
+      // sans réponse (la 37e, laissée vide au premier passage), puis la 41e
+      await page.reload();
+      await expect(report(page)).toBeVisible();
+      await report(page)
+        .getByRole("button", {
+          name: "Reprendre les propositions sans réponse (14)",
+        })
+        .click();
+      await expect(card(page).locator("[data-position]")).toHaveText(
+        "Proposition 37 sur 50",
+      );
+      for (let i = 0; i < 4; i += 1)
+        await card(page).getByRole("button", { name: "Suivant" }).click();
+      await expect(card(page).locator("[data-position]")).toHaveText(
+        "Proposition 41 sur 50",
+      );
+      expect(await currentQuestion(page)).toBe(ajout[0]);
+      // Retour en arrière possible jusqu'aux réponses déjà données
+      await card(page).getByRole("button", { name: "Précédent" }).click();
+      await expect(card(page).locator("[data-position]")).toHaveText(
+        "Proposition 40 sur 50",
+      );
+      await card(page).getByRole("button", { name: "Suivant" }).click();
+      for (let i = 40; i < 50; i += 1) {
+        expect(await currentQuestion(page)).toBe(ajout[i - 40]);
+        await choose(page, "d-accord");
+        await card(page)
+          .getByRole("button", {
+            name: i === 49 ? "Voir le rapport" : "Suivant",
+          })
+          .click();
+      }
+      await expect(report(page)).toBeVisible();
+      await expect(report(page).locator("[data-resume]")).toContainText(
+        "Propositions comptées : 42 sur 50",
+      );
+      // Aline : (18 + 10 × 0,25 + 10) / 42 = 73 % ; Carla : (10 × 0,75 + 4) / 42 = 27 %
+      const row = (id: string) =>
+        rows(page).and(page.locator(`[data-candidat="${id}"]`));
+      await expect(row(ALINE).locator("[data-score]")).toHaveText(
+        "73 %, sur 42 propositions",
+      );
+      await expect(row(CARLA).locator("[data-score]")).toHaveText(
+        "27 %, sur 42 propositions",
+      );
+      const detail = await expandDetail(page);
+      await expect(detail.locator("[data-question]")).toHaveCount(50);
+
+      // Deux prolongations de plus (27 restantes, puis 17), sans répondre
+      for (const fin of [60, 70]) {
+        await more.click();
+        await clickThrough(page, fin - 9, fin);
+      }
+      // 7 restantes : annoncées, toutes ajoutées
+      await expect(report(page).locator('[data-plus-note="reste"]')).toHaveText(
+        /Il reste 7 propositions utilisables/,
+      );
+      await expect(more).toHaveAttribute("aria-describedby", /.+/);
+      await more.click();
+      await clickThrough(page, 71, 77);
+      // Tout est tiré : bouton désactivé, explication liée
+      await expect(more).toBeDisabled();
+      const note = report(page).locator('[data-plus-note="epuise"]');
+      await expect(note).toContainText("déjà dans votre tirage");
+      expect(await more.getAttribute("aria-describedby")).toBe(
+        await note.getAttribute("id"),
+      );
+      const fin = JSON.parse((await stored(page)) as string);
+      expect(new Set(fin.tirage).size).toBe(77);
+      // Rechargement : même tirage prolongé
+      await page.reload();
+      await expect(report(page)).toBeVisible();
+      await expandDetail(page);
+      await expect(
+        page
+          .getByTestId("presidentielle-detail-quiz")
+          .locator("[data-question]"),
+      ).toHaveCount(77);
+    });
+
+    test("« Revenir au rapport » et « Effacer » depuis les propositions", async ({
+      page,
+    }) => {
+      api.set("presidentielle/quiz", scenario());
+      await openQuiz(page);
+      await answerAll(page);
       // Arrivée au rapport : le focus va à son titre
       await expect(
         report(page).getByRole("heading", { name: "Rapport du quiz" }),
@@ -1263,59 +1496,101 @@ test.describe("présidentielle 2027 @mock @presidentielle", () => {
       await page.getByRole("button", { name: "Effacer", exact: true }).click();
       expect(await stored(page)).toBeNull();
       await expect(card(page).locator("[data-position]")).toHaveText(
-        "Question 1 sur 20",
+        "Proposition 1 sur 40",
       );
       await expect(
         page.getByRole("button", { name: "Revenir au rapport" }),
       ).toHaveCount(0);
     });
 
+    test("bandeau du thème, explication et exemples sous la proposition", async ({
+      page,
+      guards,
+    }) => {
+      const quiz = scenario();
+      for (const p of quiz.propositions) {
+        p.explication = `Ce que changerait ${p.id}.`;
+        p.exemples = {
+          partisans: `Effet attendu de ${p.id}.`,
+          opposants: `Objection à ${p.id}.`,
+        };
+      }
+      api.set("presidentielle/quiz", quiz);
+      await openQuiz(page);
+      const banner = page.getByTestId("presidentielle-quiz-theme");
+      await expect(banner).toContainText("Thème 1 sur 10");
+      await expect(banner).toContainText("Proposition 1 sur 4 de ce thème");
+      const premier = await currentQuestion(page);
+      const libelle = quiz.axes.find(
+        (a) => a.theme === premier.replace(/-\d+$/, ""),
+      )?.libelle as string;
+      await expect(banner).toContainText(libelle);
+      // Explication visible ; exemples repliés, en paire une fois dépliés
+      await expect(card(page).locator("[data-explication]")).toHaveText(
+        `Ce que changerait ${premier}.`,
+      );
+      await expect(card(page).locator("[data-exemples]")).toBeHidden();
+      await card(page)
+        .getByRole("button", { name: "Exemples concrets" })
+        .click();
+      const exemples = card(page).locator("[data-exemples]");
+      await expect(exemples).toContainText(`Effet attendu de ${premier}.`);
+      await expect(exemples).toContainText(`Objection à ${premier}.`);
+      // Toujours cinq choix, et le libellé de chacun seulement
+      await expect(card(page).locator("label")).toHaveCount(5);
+      // Cinquième proposition : thème suivant
+      for (let i = 0; i < 4; i += 1)
+        await card(page).getByRole("button", { name: "Suivant" }).click();
+      await expect(banner).toContainText("Thème 2 sur 10");
+      await expect(banner).toContainText("Proposition 1 sur 4 de ce thème");
+      expect(guards.pageErrors).toEqual([]);
+      expect(await guards.csp()).toEqual([]);
+    });
+
     test("P27-E-40 : animations réduites ; chaque barre a un aria-label et un texte", async ({
       page,
     }) => {
-      const { quiz, answers } = scenario();
-      api.set("presidentielle/quiz", quiz);
+      api.set("presidentielle/quiz", scenario());
       await openQuiz(page);
       const animation = await page
         .getByTestId("presidentielle-question")
         .evaluate((node) => getComputedStyle(node).animationName);
       expect(animation).toBe("none");
-      await answerAll(page, answers);
-      const bars = report(page).getByRole("progressbar");
-      // 2 barres de proximité (Bruno insuffisant) et 8 barres à deux pôles : les deux
-      // derniers thèmes n'ont que « sans avis » ou aucune réponse (pas de barre)
-      await expect(bars).toHaveCount(10);
-      await expect(
-        page
-          .getByTestId("presidentielle-pole")
-          .getByText("aucune réponse placée"),
-      ).toHaveCount(2);
-      // Thèmes des fiches hors quiz : ni question, ni barre dans le rapport
-      await expect(page.getByTestId("presidentielle-pole")).toHaveCount(10);
+      await answerAll(page);
+      // 2 barres de proximité (Bruno sous le seuil)
+      await expect(rows(page).getByRole("progressbar")).toHaveCount(2);
+      // Thèmes des fiches hors quiz : ni proposition, ni barre dans le rapport
+      const poles = page.getByTestId("presidentielle-pole");
+      await expect(poles).toHaveCount(10);
       await expect(
         report(page).locator(
           '[data-theme="culture"], [data-theme="solidarites"]',
         ),
       ).toHaveCount(0);
-      for (const label of await bars.evaluateAll((nodes) =>
-        nodes.map((n) => n.getAttribute("aria-label")),
-      ))
-        expect(label).toMatch(/ : .+/);
-      for (const item of await page.getByTestId("presidentielle-pole").all())
+      // Chaque thème : une barre, ou « aucune réponse placée »
+      for (const item of await poles.all()) {
+        const bars = await item.getByRole("progressbar").count();
+        const none = await item.getByText("aucune réponse placée").count();
+        expect(bars + none).toBe(1);
         await expect(item.locator("[data-decompte]")).not.toBeEmpty();
+      }
+      for (const label of await report(page)
+        .getByRole("progressbar")
+        .evaluateAll((nodes) => nodes.map((n) => n.getAttribute("aria-label"))))
+        expect(label).toMatch(/ : .+/);
     });
 
-    test("axes non gelés : barres masquées ; base modifiée : recalcul proposé ; grille modifiée : réponses écartées", async ({
+    test("axes non gelés : barres masquées ; base modifiée : recalcul proposé ; banque modifiée : nouveau tirage", async ({
       page,
     }) => {
-      const { quiz, answers } = scenario();
+      const quiz = scenario();
       api.set("presidentielle/quiz", {
         ...quiz,
         axes_statut: "validee",
         barres_visibles: false,
       });
       await openQuiz(page);
-      await answerAll(page, answers);
+      await answerAll(page);
       await expect(page.locator('[data-poles="masquees"]')).toBeVisible();
       await expect(page.getByTestId("presidentielle-pole")).toHaveCount(0);
 
@@ -1331,18 +1606,18 @@ test.describe("présidentielle 2027 @mock @presidentielle", () => {
       await expect(notice(page, "base")).toHaveCount(0);
       const saved = JSON.parse((await stored(page)) as string);
       expect(saved.base_version).toBe("autre-version");
-      expect(Object.keys(saved.reponses)).toHaveLength(18);
+      expect(Object.keys(saved.reponses)).toHaveLength(36);
 
-      // Grille modifiée : réponses écartées, avec un message
+      // Banque modifiée : nouveau tirage, réponses écartées, avec un message
       api.set("presidentielle/quiz", {
         ...quiz,
         version: "autre-version",
-        grille_version: "autre-grille",
+        banque_version: "autre-banque",
       });
       await page.reload();
-      await expect(notice(page, "grille")).toBeVisible();
+      await expect(notice(page, "banque")).toBeVisible();
       await expect(card(page).locator("[data-position]")).toHaveText(
-        "Question 1 sur 20",
+        "Proposition 1 sur 40",
       );
       expect(JSON.parse((await stored(page)) as string).reponses).toEqual({});
     });
@@ -1359,12 +1634,9 @@ test.describe("présidentielle 2027 @mock @presidentielle", () => {
         Storage.prototype.setItem = throwing;
         Storage.prototype.removeItem = throwing;
       });
-      const { quiz } = scenario();
-      api.set("presidentielle/quiz", quiz);
+      api.set("presidentielle/quiz", scenario());
       await openQuiz(page);
-      const id = await currentQuestion(page);
-      const question = questionsOf(quiz).find((q) => q.id === id);
-      await choose(page, ordinary(question as QuizQuestion)[0]?.id as string);
+      await choose(page, "plutot-d-accord");
       await expect(notice(page, "stockage")).toBeVisible();
       await card(page).getByRole("button", { name: "Suivant" }).click();
       await card(page).getByRole("button", { name: "Précédent" }).click();
@@ -1374,15 +1646,31 @@ test.describe("présidentielle 2027 @mock @presidentielle", () => {
       expect(guards.pageErrors).toEqual([]);
     });
 
-    test("quiz indisponible : aucune question éligible", async ({ page }) => {
-      await page.goto("./#/presidentielle-2027/quiz");
-      // Jeu de démonstration : 3 questions éligibles seulement
-      await expect(card(page).locator("[data-position]")).toHaveText(
-        "Question 1 sur 3",
-      );
+    test("jeu fictif : propositions tirables seulement, thèmes manquants signalés ; aucune tirable : indisponible", async ({
+      page,
+    }) => {
       const quiz = quizBase();
-      for (const q of questionsOf(quiz)) q.eligible = false;
-      api.set("presidentielle/quiz", quiz);
+      const tirables = quiz.propositions.filter((p) => p.tirable).length;
+      expect(tirables).toBeGreaterThan(0);
+      expect(tirables).toBeLessThan(20);
+      await page.goto("./#/presidentielle-2027/quiz");
+      // Moins de 20 propositions tirables : toutes tirées, le reste manque
+      await expect(card(page).locator("[data-position]")).toHaveText(
+        `Proposition 1 sur ${tirables}`,
+      );
+      await answerAll(page, tirables);
+      await expect(report(page).locator("[data-incomplets]")).toContainText(
+        "le tirage a été complété dans les autres thèmes",
+      );
+      // Toutes les tirables déjà tirées : « 10 propositions de plus » désactivé
+      await expect(
+        report(page).getByRole("button", { name: "10 propositions de plus" }),
+      ).toBeDisabled();
+      await expect(
+        report(page).locator('[data-plus-note="epuise"]'),
+      ).toBeVisible();
+      for (const p of quiz.propositions) p.tirable = false;
+      api.set("presidentielle/quiz", { ...quiz, banque_version: "vide" });
       await page.reload();
       await expect(notice(page, "quiz-indisponible")).toBeVisible();
       await expect(card(page)).toHaveCount(0);
@@ -1795,9 +2083,9 @@ test.describe("présidentielle 2027 @mock @presidentielle", () => {
     });
   });
 
-  test.describe("base sans grille du quiz", () => {
+  test.describe("base sans banque du quiz", () => {
     // Variantes tirées du routeur (test_presidentielle_sans_grille.py) : jeu fictif
-    // sans quiz/, et 27 fiches d'identité sans mesure ni grille (cas de la base réelle)
+    // sans quiz/, et 27 fiches d'identité sans mesure ni banque (cas de la base réelle)
     function useVariant(name: "sans_grille" | "identites") {
       const variant = read(`presidentielle_${name}`) as Record<string, unknown>;
       for (const [key, value] of Object.entries(variant)) {
@@ -1809,7 +2097,7 @@ test.describe("présidentielle 2027 @mock @presidentielle", () => {
     async function quizUnavailable(page: Page) {
       await page.goto("./#/presidentielle-2027/quiz");
       await expect(notice(page, "quiz-indisponible")).toContainText(
-        "La grille du quiz n'est pas encore publiée.",
+        "La banque du quiz n'est pas encore publiée.",
       );
       await expect(notice(page, "quiz-indisponible")).not.toContainText(
         "assez couverte",
@@ -1817,7 +2105,7 @@ test.describe("présidentielle 2027 @mock @presidentielle", () => {
       await expect(page.getByTestId("presidentielle-quiz")).toHaveCount(0);
     }
 
-    test("P27-E-64 : grille absente, mesures visibles sous des thèmes déduits", async ({
+    test("P27-E-64 : banque absente, mesures visibles sous des thèmes déduits", async ({
       page,
     }) => {
       const variant = useVariant("sans_grille");
@@ -1845,7 +2133,7 @@ test.describe("présidentielle 2027 @mock @presidentielle", () => {
       // Méthode : aucun axe publié, dit en clair
       await openPage(page, ENTRY, "Méthode");
       await expect(page.getByTestId("presidentielle-sans-axes")).toContainText(
-        "La grille du quiz n'est pas encore publiée.",
+        "La banque du quiz n'est pas encore publiée.",
       );
       // Assistant : thème reconnu, libellé affiché (jamais l'identifiant brut)
       await openPage(page, ENTRY, "Assistant");

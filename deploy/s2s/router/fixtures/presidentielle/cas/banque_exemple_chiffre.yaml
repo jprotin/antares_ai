@@ -1,0 +1,311 @@
+---
+# Cas en défaut : chiffre dans un exemple d'une proposition
+axes:
+  - theme: economie
+    libelle: Économie et fiscalité
+    pole_a: plus de redistribution par l'impôt
+    pole_b: moins d'impôts et de dépense publique
+    statut: validee
+    mots_cles:
+      - impôt
+      - fiscalité
+      - dette
+      - déficit
+      - économie
+  - theme: travail
+    libelle: Travail et retraites
+    pole_a: plus de protection collective
+    pole_b: plus de liberté de négocier
+    statut: validee
+    mots_cles:
+      - retraite
+      - travail
+      - emploi
+      - salaire
+  - theme: sante
+    libelle: Santé
+    pole_a: plus d'organisation publique
+    pole_b: plus d'incitations et de libre choix
+    statut: validee
+    mots_cles:
+      - santé
+      - médecin
+      - hôpital
+      - soins
+  - theme: education
+    libelle: Éducation
+    pole_a: plus de cadre national
+    pole_b: plus d'autonomie des établissements
+    statut: validee
+    mots_cles:
+      - école
+      - éducation
+      - enseignant
+      - classe
+  - theme: ecologie
+    libelle: Écologie et énergie
+    pole_a: priorité à la sobriété
+    pole_b: priorité à la production d'énergie
+    statut: validee
+    mots_cles:
+      - écologie
+      - énergie
+      - climat
+      - nucléaire
+      - transport
+  - theme: immigration
+    libelle: Immigration
+    pole_a: plus d'accueil
+    pole_b: plus de contrôle
+    statut: validee
+    mots_cles:
+      - immigration
+      - titre de séjour
+      - asile
+      - frontière
+  - theme: securite
+    libelle: Sécurité et justice
+    pole_a: plus de prévention
+    pole_b: plus de sanction
+    statut: validee
+    mots_cles:
+      - sécurité
+      - police
+      - justice
+      - prison
+  - theme: logement
+    libelle: Logement
+    pole_a: plus de logement public
+    pole_b: plus d'initiative privée
+    statut: validee
+    mots_cles:
+      - logement
+      - loyer
+      - HLM
+      - immobilier
+  - theme: institutions
+    libelle: Institutions et démocratie
+    pole_a: plus de démocratie directe
+    pole_b: plus de démocratie représentative
+    statut: validee
+    mots_cles:
+      - institutions
+      - référendum
+      - démocratie
+      - vote
+      - Parlement
+  - theme: europe
+    libelle: Europe et international
+    pole_a: plus d'intégration européenne
+    pole_b: plus de souveraineté nationale
+    statut: validee
+    mots_cles:
+      - Europe
+      - européen
+      - international
+      - défense
+propositions:
+  - id: economie-001
+    theme: economie
+    texte: Le barème de l'impôt sur le revenu devrait être modifié au cours du prochain mandat.
+    pole: a
+    statut: validee
+    explication: Le barème fixe la part de revenu prélevée selon les tranches.
+    exemples:
+      partisans: Un foyer modeste paierait 10 % d'impôt en moins.
+      opposants: Les recettes de l'État baisseraient d'autant.
+  - id: economie-002
+    theme: economie
+    texte: La réduction du déficit doit passer d'abord par une baisse de la dépense publique.
+    pole: b
+    statut: validee
+  - id: economie-003
+    theme: economie
+    texte: La fiscalité doit servir davantage à répartir les revenus entre les ménages.
+    pole: a
+    statut: validee
+  - id: economie-004
+    theme: economie
+    texte: Les taxes sur les produits de première nécessité devraient baisser.
+    pole: b
+    statut: validee
+  - id: travail-001
+    theme: travail
+    texte: L'âge légal de départ à la retraite doit rester tel qu'il est aujourd'hui.
+    pole: b
+    statut: validee
+  - id: travail-002
+    theme: travail
+    texte: La durée légale du travail devrait être réduite.
+    pole: a
+    statut: validee
+  - id: travail-003
+    theme: travail
+    texte: Les règles du temps de travail devraient se négocier surtout dans chaque entreprise.
+    pole: b
+    statut: validee
+  - id: travail-004
+    theme: travail
+    texte: Le salaire minimum devrait augmenter plus vite que les prix.
+    pole: a
+    statut: brouillon
+  - id: sante-001
+    theme: sante
+    texte: Les jeunes médecins devraient être tenus de s'installer là où il en manque.
+    pole: a
+    statut: validee
+  - id: sante-002
+    theme: sante
+    texte: Le service public devrait employer davantage de médecins salariés.
+    pole: a
+    statut: validee
+  - id: sante-003
+    theme: sante
+    texte: Chaque territoire devrait disposer d'un centre de santé public.
+    pole: a
+    statut: validee
+  - id: sante-004
+    theme: sante
+    texte: Des aides financières suffisent pour attirer les médecins dans les territoires qui en manquent.
+    pole: b
+    statut: validee
+  - id: education-001
+    theme: education
+    texte: Le nombre d'élèves par classe en primaire devrait être plafonné partout de la même façon.
+    pole: a
+    statut: validee
+  - id: education-002
+    theme: education
+    texte: Chaque école devrait pouvoir organiser ses classes comme elle l'entend.
+    pole: b
+    statut: validee
+  - id: education-003
+    theme: education
+    texte: Tous les enseignants devraient recevoir la même hausse de salaire.
+    pole: a
+    statut: validee
+  - id: education-004
+    theme: education
+    texte: Une part du salaire des enseignants devrait dépendre des résultats de leurs élèves.
+    pole: b
+    statut: validee
+  - id: ecologie-001
+    theme: ecologie
+    texte: La France devrait construire de nouveaux réacteurs nucléaires.
+    pole: b
+    statut: validee
+  - id: ecologie-002
+    theme: ecologie
+    texte: La France devrait sortir progressivement du nucléaire.
+    pole: a
+    statut: validee
+  - id: ecologie-003
+    theme: ecologie
+    texte: Le prix du train devrait baisser fortement pour les jeunes.
+    pole: a
+    statut: validee
+  - id: ecologie-004
+    theme: ecologie
+    texte: L'achat de voitures électriques devrait être davantage aidé.
+    pole: b
+    statut: brouillon
+  - id: immigration-001
+    theme: immigration
+    texte: Les demandes de titre de séjour devraient être examinées plus vite.
+    pole: a
+    statut: validee
+  - id: immigration-002
+    theme: immigration
+    texte: Les conditions d'obtention d'un titre de séjour devraient être plus strictes.
+    pole: b
+    statut: validee
+  - id: immigration-003
+    theme: immigration
+    texte: L'aide médicale de l'État devrait rester telle qu'elle est.
+    pole: a
+    statut: validee
+  - id: immigration-004
+    theme: immigration
+    texte: Les contrôles aux frontières devraient être renforcés.
+    pole: b
+    statut: validee
+  - id: securite-001
+    theme: securite
+    texte: Il faut recruter davantage de policiers et de gendarmes de proximité.
+    pole: b
+    statut: validee
+  - id: securite-002
+    theme: securite
+    texte: Les associations de prévention devraient recevoir plus de moyens.
+    pole: a
+    statut: validee
+  - id: securite-003
+    theme: securite
+    texte: Il faut construire de nouvelles places de prison.
+    pole: b
+    statut: validee
+  - id: securite-004
+    theme: securite
+    texte: La justice des mineurs devrait garder ses règles actuelles.
+    pole: a
+    statut: validee
+  - id: logement-001
+    theme: logement
+    texte: L'État devrait financer davantage de logements sociaux.
+    pole: a
+    statut: validee
+  - id: logement-002
+    theme: logement
+    texte: Les règles de construction devraient être allégées pour bâtir plus vite.
+    pole: b
+    statut: validee
+  - id: logement-003
+    theme: logement
+    texte: L'encadrement des loyers devrait s'étendre à toutes les grandes villes.
+    pole: a
+    statut: validee
+  - id: logement-004
+    theme: logement
+    texte: Les logements laissés vides devraient être davantage taxés.
+    pole: a
+    statut: brouillon
+  - id: institutions-001
+    theme: institutions
+    texte: Les citoyens devraient pouvoir provoquer eux-mêmes un référendum.
+    pole: a
+    statut: validee
+  - id: institutions-002
+    theme: institutions
+    texte: Les députés devraient être élus à la proportionnelle.
+    pole: a
+    statut: validee
+  - id: institutions-003
+    theme: institutions
+    texte: Le mode d'élection actuel des députés devrait être conservé.
+    pole: b
+    statut: validee
+  - id: institutions-004
+    theme: institutions
+    texte: Des assemblées de citoyens tirés au sort devraient être consultées sur les grandes réformes.
+    pole: a
+    statut: validee
+  - id: europe-001
+    theme: europe
+    texte: L'Union européenne devrait avoir un budget commun pour la défense.
+    pole: a
+    statut: validee
+  - id: europe-002
+    theme: europe
+    texte: La défense devrait rester une affaire seulement nationale.
+    pole: b
+    statut: validee
+  - id: europe-003
+    theme: europe
+    texte: Le Conseil de l'Union devrait décider plus souvent à la majorité qualifiée.
+    pole: a
+    statut: validee
+  - id: europe-004
+    theme: europe
+    texte: Chaque pays devrait garder un droit de veto au Conseil de l'Union.
+    pole: b
+    statut: validee

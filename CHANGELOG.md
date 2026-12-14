@@ -10,13 +10,22 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
   Méthode) ; fiches relues et publiées dans un dépôt de données séparé
   (`PRESIDENTIELLE_DATA`, jeu fictif par défaut) par l'outil `presidentielle.sh` ;
   assistant qui ne montre que des citations relues, sur `gemma4:e4b` seulement, en
-  attente pendant un appel vocal ; quiz et rapport calculés dans le navigateur ; votes
+  attente pendant un appel vocal ; quiz dynamique et rapport calculés dans le
+  navigateur (règle 9 de l'ADR 0016 : banque de propositions générales, 40 tirées au
+  sort à chaque nouveau tirage, 4 par thème présentées thème par thème avec un bandeau
+  et des transitions animées, explication et exemples concrets sous chaque proposition,
+  échelle d'accord, propositions tirables
+  seulement si au moins 2 candidats sont « pour » et 1 « contre », aucun nom ni chiffre,
+  relecture « devinette » par le modèle local, gel de la banque ; pourcentage de
+  proximité à partir de 5 propositions, « position connue sur N propositions » en
+  dessous ; rapport en trois niveaux : classement global, blocs par thème, détail en
+  accordéon ; « 10 propositions de plus » prolonge le tirage) ; votes
   réels à l'Assemblée et surveillance quotidienne des sites des candidats ;
   entre-deux-tours réduit aux deux qualifiés et archive automatique le 3 mai 2027
   (corrections journalisées seulement) ; onglet « Évolution » de chaque fiche (versions
   figées dans `historique/`, lignée des programmes par `source ajouter --remplace`,
   comparaison mot pour mot des textes versionnés dans `textes/`) ; mesures visibles
-  avant la publication de la grille du quiz (thèmes déduits des mesures) ; thèmes des
+  avant la publication de la banque du quiz (thèmes déduits des mesures) ; thèmes des
   fiches hors quiz « Culture, sport et vie associative » et « Famille et solidarités »
   (fiche, assistant, évolution ; jamais dans le quiz) ; débit limité
   par compte du partage. Guide : `docs/runbooks/presidentielle-exploitation.md`.
@@ -59,6 +68,12 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
 ### Retiré
 
+- Présidentielle 2027 : quiz à grille fixe (20 questions à options, `quiz/grille.yaml`
+  et `quiz/rattachements.yaml`, commande `rattacher`), remplacé à la demande de
+  l'utilisateur par le quiz dynamique (`quiz/banque.yaml`, `quiz/positions.yaml`,
+  commandes `position` et `banque`). Les anciens fichiers ne sont plus lus : seuls, ils
+  sont signalés « grille ancien format, remplacée par la banque » ; les réponses
+  gardées dans les navigateurs à l'ancien format sont écartées.
 - Ancienne interface `frontend/` et son retour arrière (`ui.sh legacy`,
   `compose.legacy-ui.yaml`, image nginx de repli tirée par `install.sh`) ; elle reste dans
   l'historique git. Les tests ne visent plus que `web/` (plus d'`ANTARES_UI`) ; les

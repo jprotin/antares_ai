@@ -1,9 +1,9 @@
-"""Schéma de la base « Présidentielle 2027 » (fiches, sources, grille du quiz,
-rattachements, journal) et lecture YAML stricte.
+"""Schéma de la base « Présidentielle 2027 » (fiches, sources, banque du quiz,
+positions, journal) et lecture YAML stricte.
 
 Chaque fichier a son modèle pydantic ; les règles qui croisent plusieurs fichiers
-(références, niveaux de source, noms interdits dans la grille, jeu fictif ou réel, gel
-de la grille) sont dans les fonctions `controler_*`, qui renvoient des erreurs nommant
+(références, niveaux de source, noms interdits et chiffres dans la banque, jeu fictif
+ou réel, gel de la banque) sont dans les fonctions `controler_*`, qui renvoient des erreurs nommant
 le fichier au lieu de lever une exception : le routeur écarte la fiche en défaut et
 sert les autres (cf. presidentielle.py).
 
@@ -52,18 +52,24 @@ DESCRIPTION_MAX = 300
 LIGNES_PHARES_MAX = 5
 THEMES = 10
 # Thèmes des fiches hors quiz (ADR 0016) : admis pour les mesures et les votes en plus
-# de ceux de la grille, jamais dans la grille ni dans un rattachement (poids égal des
-# 10 thèmes du quiz inchangé)
+# de ceux de la banque, jamais dans la banque (poids égal des 10 thèmes du quiz
+# inchangé) ; une de leurs mesures peut justifier une position si sa citation est
+# explicite sur le sujet de la proposition
 THEMES_HORS_QUIZ = ("culture", "solidarites")
-QUESTIONS_PAR_THEME = 2
-OPTIONS_MIN, OPTIONS_MAX = 3, 5
-# Options toujours présentes, en fin de liste dans le quiz
-AUCUNE, SANS_AVIS = "aucune", "sans-avis"
-OPTIONS_SPECIALES = {AUCUNE: "Aucune de ces propositions", SANS_AVIS: "Sans avis"}
+# Proposition de la banque du quiz : une phrase
+PROPOSITION_MAX = 300
+# Explication d'une proposition (une ou deux phrases) et chacun de ses deux exemples
+EXPLICATION_MAX = 400
+EXEMPLE_MAX = 300
+# Lignes du journal qui portent une empreinte (gel ou correction de la banque, et de
+# l'ancienne grille, gardées lisibles)
+OBJETS_AVEC_EMPREINTE = frozenset(
+    {"gel_banque", "correction_banque", "gel_grille", "correction_grille"}
+)
 # Niveaux admis selon l'usage (« presse » et « repérage » n'existent pas)
 NIVEAUX_MESURE = {"officiel_etat", "candidat"}
 NIVEAUX_VOTE = {"vote_reel"}
-# Mots d'un nom trop courants pour être interdits seuls dans la grille
+# Mots d'un nom trop courants pour être interdits seuls dans la banque
 PARTICULES = {"de", "du", "des", "la", "le", "les", "d", "l", "van", "von", "da", "di"}
 
 Niveau = Literal["officiel_etat", "candidat", "vote_reel"]
@@ -250,151 +256,168 @@ class Fiche(Strict):
         return self
 
 
-# --- Grille du quiz ---------------------------------------------------------------
+# --- Banque du quiz (quiz/banque.yaml) ----------------------------------------------
 
 
-class Axe(Strict):
+class AxeBanque(Strict):
+    """Axe d'un des 10 thèmes du quiz : deux pôles définis par écrit."""
+
+    theme: str = Field(pattern=IDENTIFIANT)
+    libelle: str = Field(min_length=1)
     pole_a: str = Field(min_length=1)
     pole_b: str = Field(min_length=1)
+    statut: StatutAxes = "brouillon"
+    # Mots qui désignent le thème dans une question à l'assistant ; vide : mots-clés de
+    # référence (presidentielle.THEMES_REFERENCE)
+    mots_cles: list[str] = []
 
 
-class Option(Strict):
+class Exemples(Strict):
+    """Deux situations concrètes, toujours en paire (symétrie) : un effet attendu par
+    ceux qui soutiennent la proposition, une objection de ceux qui s'y opposent."""
+
+    partisans: str = Field(min_length=1, max_length=EXEMPLE_MAX)
+    opposants: str = Field(min_length=1, max_length=EXEMPLE_MAX)
+
+
+class Proposition(Strict):
+    """Proposition générale, approuvée ou non par l'échelle d'accord ; être d'accord
+    rapproche du pôle `pole` de l'axe du thème. `explication` et `exemples` aident à la
+    comprendre (affichés sous la proposition), sans nom ni chiffre comme le texte."""
+
     id: str = Field(pattern=IDENTIFIANT)
-    libelle: str = Field(min_length=1)
-    # Place sur l'axe du thème ; aucune pour « aucune » et « sans avis »
-    pole: Literal["a", "b", "mixte"] | None = None
-
-    @property
-    def speciale(self) -> bool:
-        return self.id in OPTIONS_SPECIALES
-
-
-class Question(Strict):
-    id: str = Field(pattern=IDENTIFIANT)
-    enonce: str = Field(min_length=1)
+    theme: str = Field(pattern=IDENTIFIANT)
+    texte: str = Field(min_length=1, max_length=PROPOSITION_MAX)
+    pole: Literal["a", "b"]
     statut: Literal["brouillon", "validee"] = "brouillon"
-    options: list[Option]
+    explication: str | None = Field(
+        default=None, min_length=1, max_length=EXPLICATION_MAX
+    )
+    exemples: Exemples | None = None
 
     @model_validator(mode="after")
-    def options_valides(self) -> "Question":
-        doubles = _doublons(o.id for o in self.options)
-        if doubles:
-            raise ValueError(f"options en double : {', '.join(doubles)}")
-        ids = {o.id for o in self.options}
-        for special, libelle in OPTIONS_SPECIALES.items():
-            if special not in ids:
-                raise ValueError(f"option « {libelle} » ({special}) absente")
-        ordinaires = [o for o in self.options if not o.speciale]
-        if not OPTIONS_MIN <= len(ordinaires) <= OPTIONS_MAX:
+    def identifiant_du_theme(self) -> "Proposition":
+        if not re.fullmatch(re.escape(self.theme) + r"-\d{3}", self.id):
             raise ValueError(
-                f"{len(ordinaires)} options : {OPTIONS_MIN} à {OPTIONS_MAX} attendues,"
-                " en plus de « aucune » et « sans avis »"
+                f"identifiant « {self.id} » : <thème>-<nnn> attendu ({self.theme}-001)"
             )
-        for option in self.options:
-            if option.speciale:
-                if option.libelle != OPTIONS_SPECIALES[option.id] or option.pole:
-                    raise ValueError(
-                        f"option {option.id} : libellé « {OPTIONS_SPECIALES[option.id]} »"
-                        " imposé, sans pôle"
-                    )
-            elif option.pole is None:
-                raise ValueError(f"option {option.id} sans pôle (a, b ou mixte)")
         return self
-
-
-class Theme(Strict):
-    id: str = Field(pattern=IDENTIFIANT)
-    libelle: str = Field(min_length=1)
-    # Mots qui désignent le thème dans une question à l'assistant (lot 2)
-    mots_cles: list[str] = []
-    axe: Axe
-    questions: list[Question]
-
-    @field_validator("questions")
-    @classmethod
-    def deux_questions(cls, value: list[Question]) -> list[Question]:
-        if len(value) != QUESTIONS_PAR_THEME:
-            raise ValueError(
-                f"{len(value)} questions : {QUESTIONS_PAR_THEME} par thème (poids égal)"
-            )
-        return value
 
 
 class Gel(Strict):
     le: date
-    # « sha256:<64 hexadécimaux> » de la grille au gel (cf. empreinte_grille)
+    # « sha256:<64 hexadécimaux> » de la banque au gel (cf. empreinte_banque)
     empreinte: str = Field(pattern=r"^sha256:[0-9a-f]{64}$")
 
 
-class Grille(Strict):
-    axes_statut: StatutAxes = "brouillon"
-    gel: Gel | None = None
-    themes: list[Theme]
+class Banque(Strict):
+    """Banque de propositions du quiz : un axe par thème (10), propositions tirées au
+    sort dans le navigateur (4 par thème) parmi celles qui sont tirables."""
 
-    @field_validator("themes")
+    axes: list[AxeBanque]
+    propositions: list[Proposition] = []
+    gel: Gel | None = None
+
+    @field_validator("axes")
     @classmethod
-    def dix_themes(cls, value: list[Theme]) -> list[Theme]:
+    def dix_axes(cls, value: list[AxeBanque]) -> list[AxeBanque]:
         if len(value) != THEMES:
-            raise ValueError(f"{len(value)} thèmes : {THEMES} attendus (poids égal)")
+            raise ValueError(f"{len(value)} axes : {THEMES} attendus (poids égal)")
+        doubles = _doublons(a.theme for a in value)
+        if doubles:
+            raise ValueError(f"thèmes en double : {', '.join(doubles)}")
         return value
 
     @model_validator(mode="after")
-    def axes_geles_avec_gel(self) -> "Grille":
-        if self.axes_statut == "gelee" and self.gel is None:
-            raise ValueError("axes_statut gelee sans gel de la grille")
+    def coherence(self) -> "Banque":
+        doubles = _doublons(p.id for p in self.propositions)
+        if doubles:
+            raise ValueError(f"propositions en double : {', '.join(doubles)}")
+        themes = {a.theme for a in self.axes}
+        inconnus = sorted({p.theme for p in self.propositions} - themes)
+        if inconnus:
+            raise ValueError(
+                f"propositions d'un thème sans axe : {', '.join(inconnus)}"
+            )
+        geles = [a.theme for a in self.axes if a.statut == "gelee"]
+        if geles and self.gel is None:
+            raise ValueError(f"axes gelés sans gel de la banque : {', '.join(geles)}")
+        if self.gel is not None and len(geles) != len(self.axes):
+            raise ValueError("banque gelée avec des axes non gelés")
         return self
 
-    @model_validator(mode="after")
-    def identifiants_uniques(self) -> "Grille":
-        doubles = _doublons(
-            [t.id for t in self.themes]
-            + [q.id for t in self.themes for q in t.questions]
-        )
-        if doubles:
-            raise ValueError(f"identifiants en double : {', '.join(doubles)}")
-        return self
+    @property
+    def axes_statut(self) -> StatutAxes:
+        """Statut d'ensemble : le moins avancé des axes."""
+        statuts = {a.statut for a in self.axes}
+        for statut in ("brouillon", "validee"):
+            if statut in statuts:
+                return statut  # type: ignore[return-value]
+        return "gelee"
 
     @property
     def barres_visibles(self) -> bool:
         """Barres à deux pôles : seulement une fois les axes gelés."""
         return self.axes_statut == "gelee"
 
-    def question(self, question_id: str) -> tuple[Theme, Question] | None:
-        for theme in self.themes:
-            for question in theme.questions:
-                if question.id == question_id:
-                    return theme, question
-        return None
+    def axe(self, theme: str) -> AxeBanque | None:
+        return next((a for a in self.axes if a.theme == theme), None)
+
+    def proposition(self, proposition_id: str) -> Proposition | None:
+        return next((p for p in self.propositions if p.id == proposition_id), None)
 
 
-def empreinte_grille(grille: Grille) -> str:
-    """Empreinte des thèmes, axes, questions et options (hors gel et statut des axes)."""
-    contenu = grille.model_dump(mode="json", exclude={"gel", "axes_statut"})
+def empreinte_banque(banque: Banque) -> str:
+    """Empreinte des axes et des propositions (hors gel et statut des axes) ; champs
+    absents écartés : ajouter un champ facultatif au schéma ne change pas l'empreinte
+    d'une banque qui ne le remplit pas."""
+    contenu = banque.model_dump(
+        mode="json",
+        exclude={"gel": True, "axes": {"__all__": {"statut"}}},
+        exclude_none=True,
+    )
     texte = json.dumps(contenu, sort_keys=True, ensure_ascii=False)
     return "sha256:" + hashlib.sha256(texte.encode("utf-8")).hexdigest()
 
 
-# --- Rattachements et journal -----------------------------------------------------
+# --- Positions et journal -----------------------------------------------------------
 
 
-class Rattachement(Strict):
-    question: str = Field(pattern=IDENTIFIANT)
+class Position(Strict):
+    """Position d'un candidat sur une proposition, justifiée par une mesure publiée de
+    sa fiche, de n'importe quel thème (hors quiz compris), à condition que la citation
+    soit explicite sur le sujet de la proposition (contrôle humain, ADR 0016). Absence
+    de ligne : position inconnue."""
+
+    proposition: str = Field(pattern=IDENTIFIANT)
     candidat: str = Field(pattern=IDENTIFIANT)
-    option: str = Field(pattern=IDENTIFIANT)
-    mesure_id: str = Field(pattern=IDENTIFIANT)
+    position: Literal["pour", "contre"]
+    mesure: str = Field(pattern=IDENTIFIANT)
 
 
-class Rattachements(Strict):
-    rattachements: list[Rattachement] = []
+class Positions(Strict):
+    positions: list[Position] = []
 
 
 class EntreeJournal(Strict):
     date: date
-    objet: Literal["fiche", "rattachement", "gel_grille", "correction_grille", "base"]
+    # « rattachement », « gel_grille » et « correction_grille » : lignes de l'ancien
+    # quiz à grille fixe, gardées lisibles dans le journal
+    objet: Literal[
+        "fiche",
+        "position",
+        "gel_banque",
+        "correction_banque",
+        "rattachement",
+        "gel_grille",
+        "correction_grille",
+        "base",
+    ]
     cible: str | None = None
     version: int | None = None
     motif: str = Field(min_length=1)
-    # Gel ou correction de grille : empreinte de la grille gelée ou corrigée
+    # Gel ou correction de la banque (ou de l'ancienne grille) : empreinte gelée ou
+    # corrigée
     empreinte: str | None = Field(default=None, pattern=r"^sha256:[0-9a-f]{64}$")
     # Publication d'une fiche : mesures retirées parce qu'erronées (citation fausse,
     # mal attribuée, hors contexte) ; la vue « Évolution » n'en montre plus le texte
@@ -402,8 +425,8 @@ class EntreeJournal(Strict):
     retraits_erreur: list[Annotated[str, Field(pattern=IDENTIFIANT)]] | None = None
 
     @model_validator(mode="after")
-    def grille_avec_empreinte(self) -> "EntreeJournal":
-        if self.objet in ("gel_grille", "correction_grille") and not self.empreinte:
+    def gel_avec_empreinte(self) -> "EntreeJournal":
+        if self.objet in OBJETS_AVEC_EMPREINTE and not self.empreinte:
             raise ValueError(f"{self.objet} sans empreinte")
         return self
 
@@ -503,8 +526,8 @@ MODELES: dict[str, type[BaseModel]] = {
     "base": Base,
     "sources": Sources,
     "fiche": Fiche,
-    "grille": Grille,
-    "rattachements": Rattachements,
+    "banque": Banque,
+    "positions": Positions,
     "journal": Journal,
     "scrutins": Scrutins,
 }
@@ -857,148 +880,163 @@ def _contient(texte: str, nom: str) -> bool:
     return re.search(motif, sans_accents(texte)) is not None
 
 
-def controler_grille(
-    grille: Grille,
+def controler_banque(
+    banque: Banque,
     identites: Iterable[Identite],
     partis: Iterable[str],
     journal: Journal | None,
-) -> list[str]:
-    """Noms interdits dans tous les textes de la grille ; gel (règle 6) ; aucun thème
-    hors quiz (THEMES_HORS_QUIZ)."""
+) -> list[tuple[str | None, str]]:
+    """(proposition, problème) : noms interdits dans tous les textes, aucun chiffre dans
+    une proposition (une proposition en défaut est écartée seule, proposition renseignée) ;
+    aucun thème hors quiz, gel (règle 6) : banque entière en défaut (proposition None)."""
     identites = list(identites)
     noms = noms_interdits(identites, partis)
     initiales = sorted({i.initiales for i in identites if i.initiales})
-    problemes: list[str] = []
+    problemes: list[tuple[str | None, str]] = []
 
-    def controler(ou: str, texte: str) -> None:
+    def interdits(texte: str) -> list[str]:
         trouves = [n for n in noms if _contient(texte, n)]
         # Initiales : mots entiers, en majuscules (« de » n'est pas « DE »)
-        trouves += [i for i in initiales if i in _mots(texte)]
+        return trouves + [i for i in initiales if i in _mots(texte)]
+
+    def controler(ou: str, texte: str, proposition: str | None = None) -> None:
+        trouves = interdits(texte)
         if trouves:
             problemes.append(
-                f"{ou} : nom de candidat ou de parti interdit ({', '.join(trouves)})"
+                (
+                    proposition,
+                    f"{ou} : nom de candidat ou de parti interdit ({', '.join(trouves)})",
+                )
             )
 
-    for theme in grille.themes:
-        if theme.id in THEMES_HORS_QUIZ:
+    for axe in banque.axes:
+        if axe.theme in THEMES_HORS_QUIZ:
             problemes.append(
-                f"thème {theme.id} : thème des fiches hors quiz, interdit dans la grille"
+                (None, f"axe {axe.theme} : thème des fiches hors quiz, interdit")
             )
-        controler(f"thème {theme.id}, libellé", theme.libelle)
-        controler(f"thème {theme.id}, pôle A", theme.axe.pole_a)
-        controler(f"thème {theme.id}, pôle B", theme.axe.pole_b)
-        for mot in theme.mots_cles:
-            controler(f"thème {theme.id}, mot-clé", mot)
-        for question in theme.questions:
-            controler(f"question {question.id}, énoncé", question.enonce)
-            for option in question.options:
-                controler(f"question {question.id}, option {option.id}", option.libelle)
-    if grille.gel is not None:
-        gel = grille.gel
-        entrees = journal.entrees if journal else []
-        if not any(
-            e.objet == "gel_grille" and e.empreinte == gel.empreinte for e in entrees
-        ):
-            problemes.append(
-                "gel sans ligne gel_grille au journal portant la même empreinte"
-            )
-        actuelle = empreinte_grille(grille)
-        # Seules comptent les corrections datées après le gel
-        corrigees = {
-            e.empreinte
-            for e in entrees
-            if e.objet == "correction_grille" and e.date > gel.le
-        }
-        if actuelle != gel.empreinte and actuelle not in corrigees:
-            problemes.append(
-                "grille modifiée après le gel sans ligne de correction au journal"
-                f" (empreinte actuelle {actuelle})"
-            )
+        controler(f"axe {axe.theme}, libellé", axe.libelle)
+        controler(f"axe {axe.theme}, pôle A", axe.pole_a)
+        controler(f"axe {axe.theme}, pôle B", axe.pole_b)
+        for mot in axe.mots_cles:
+            controler(f"axe {axe.theme}, mot-clé", mot)
+    for proposition in banque.propositions:
+        textes = [("", proposition.texte)]
+        if proposition.explication:
+            textes.append((", explication", proposition.explication))
+        if proposition.exemples:
+            textes.append((", exemple partisans", proposition.exemples.partisans))
+            textes.append((", exemple opposants", proposition.exemples.opposants))
+        for champ, texte in textes:
+            ou = f"proposition {proposition.id}{champ}"
+            controler(ou, texte, proposition.id)
+            if re.search(r"\d", texte):
+                problemes.append(
+                    (
+                        proposition.id,
+                        f"{ou} : chiffre interdit (formulation générale, sans"
+                        " chiffre propre à un programme)",
+                    )
+                )
+    problemes += [(None, m) for m in controler_gel(banque, journal)]
     return problemes
 
 
-def themes_admis(grille: Iterable[str] | None) -> set[str] | None:
-    """Thèmes admis pour les mesures et les votes : ceux de la grille et les thèmes
-    hors quiz ; None sans grille (thèmes non vérifiés)."""
-    if grille is None:
+def controler_gel(banque: Banque, journal: Journal | None) -> list[str]:
+    """Gel de la banque (règle 6) : ligne gel_banque au journal avec la même empreinte ;
+    après le gel, toute modification porte une ligne correction_banque datée après le
+    gel ou du jour même, avec l'empreinte actuelle."""
+    if banque.gel is None:
+        return []
+    gel = banque.gel
+    entrees = journal.entrees if journal else []
+    problemes = []
+    if not any(
+        e.objet == "gel_banque" and e.empreinte == gel.empreinte for e in entrees
+    ):
+        problemes.append(
+            "gel sans ligne gel_banque au journal portant la même empreinte"
+        )
+    actuelle = empreinte_banque(banque)
+    # Seules comptent les corrections datées du gel ou après (une retouche le jour du
+    # gel reste possible ; une correction antidatée ne compte pas)
+    corrigees = {
+        e.empreinte
+        for e in entrees
+        if e.objet == "correction_banque" and e.date >= gel.le
+    }
+    if actuelle != gel.empreinte and actuelle not in corrigees:
+        problemes.append(
+            "banque modifiée après le gel sans ligne de correction au journal"
+            f" (empreinte actuelle {actuelle})"
+        )
+    return problemes
+
+
+def themes_admis(themes: Iterable[str] | None) -> set[str] | None:
+    """Thèmes admis pour les mesures et les votes : ceux de la banque et les thèmes
+    hors quiz ; None sans banque (thèmes non vérifiés)."""
+    if themes is None:
         return None
-    return set(grille) | set(THEMES_HORS_QUIZ)
+    return set(themes) | set(THEMES_HORS_QUIZ)
 
 
 def themes_bruts(data: Any) -> set[str] | None:
-    """Identifiants des thèmes d'une grille en défaut, s'ils sont lisibles."""
-    if not isinstance(data, dict) or not isinstance(data.get("themes"), list):
+    """Thèmes des axes d'une banque en défaut, s'ils sont lisibles."""
+    if not isinstance(data, dict) or not isinstance(data.get("axes"), list):
         return None
     ids = {
-        t["id"]
-        for t in data["themes"]
-        if isinstance(t, dict) and isinstance(t.get("id"), str)
+        a["theme"]
+        for a in data["axes"]
+        if isinstance(a, dict) and isinstance(a.get("theme"), str)
     }
     return ids or None
 
 
-def controler_rattachements(
-    rattachements: Rattachements,
-    grille: Grille,
+def controler_positions(
+    positions: Positions,
+    banque: Banque,
     fiches: dict[str, Fiche],
     ecartees: Iterable[str] = (),
 ) -> list[tuple[int, str]]:
-    """(rang, problème) des rattachements en défaut ; ceux d'une fiche écartée
-    (en défaut, signalée à part) sont ignorés sans erreur."""
+    """(rang, problème) des positions en défaut : proposition et candidat connus, une
+    position au plus par candidat et par proposition, mesure publiée de la fiche du
+    candidat. Le thème de la mesure n'est pas contrôlé : une mesure d'un autre thème,
+    hors quiz compris, peut justifier une position si sa citation est explicite sur le
+    sujet de la proposition (relecture humaine, ADR 0016). Celles d'une fiche écartée
+    (en défaut, signalée à part) sont ignorées sans erreur."""
     ecartees = set(ecartees)
     problemes: list[tuple[int, str]] = []
     vus: set[tuple[str, str]] = set()
-    for rang, r in enumerate(rattachements.rattachements):
-        if r.candidat in ecartees:
+    for rang, p in enumerate(positions.positions):
+        if p.candidat in ecartees:
             continue
-        prefix = f"rattachement {r.question}/{r.candidat}"
-        trouve = grille.question(r.question)
-        fiche = fiches.get(r.candidat)
-        if trouve is None:
-            problemes.append((rang, f"{prefix} : question « {r.question} » inconnue"))
-            continue
-        if fiche is None:
-            problemes.append((rang, f"{prefix} : candidat « {r.candidat} » inconnu"))
-            continue
-        theme, question = trouve
-        option = next((o for o in question.options if o.id == r.option), None)
-        if option is None or option.speciale:
-            problemes.append((rang, f"{prefix} : option « {r.option} » invalide"))
-            continue
-        if (r.question, r.candidat) in vus:
+        prefix = f"position {p.proposition}/{p.candidat}"
+        proposition = banque.proposition(p.proposition)
+        fiche = fiches.get(p.candidat)
+        if proposition is None:
             problemes.append(
-                (rang, f"{prefix} : deux options pour un candidat sur une question")
+                (rang, f"{prefix} : proposition « {p.proposition} » inconnue")
             )
             continue
-        mesure = next((m for m in fiche.mesures if m.id == r.mesure_id), None)
+        if fiche is None:
+            problemes.append((rang, f"{prefix} : candidat « {p.candidat} » inconnu"))
+            continue
+        if (p.proposition, p.candidat) in vus:
+            problemes.append(
+                (rang, f"{prefix} : deux positions d'un candidat sur une proposition")
+            )
+            continue
+        mesure = next((m for m in fiche.mesures if m.id == p.mesure), None)
         if mesure is None:
             problemes.append(
                 (
                     rang,
-                    f"{prefix} : mesure « {r.mesure_id} » absente de la fiche"
-                    f" {r.candidat} (mesure d'un autre candidat ou inconnue)",
+                    f"{prefix} : mesure « {p.mesure} » absente de la fiche"
+                    f" {p.candidat} (mesure d'un autre candidat ou inconnue)",
                 )
             )
             continue
-        if mesure.theme in THEMES_HORS_QUIZ:
-            problemes.append(
-                (
-                    rang,
-                    f"{prefix} : mesure « {r.mesure_id} » du thème {mesure.theme},"
-                    " hors quiz : aucun rattachement",
-                )
-            )
-            continue
-        if mesure.theme != theme.id:
-            problemes.append(
-                (
-                    rang,
-                    f"{prefix} : mesure « {r.mesure_id} » du thème {mesure.theme},"
-                    f" question du thème {theme.id}",
-                )
-            )
-            continue
-        vus.add((r.question, r.candidat))
+        vus.add((p.proposition, p.candidat))
     return problemes
 
 

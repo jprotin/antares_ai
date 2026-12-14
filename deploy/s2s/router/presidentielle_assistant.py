@@ -180,7 +180,8 @@ def candidats_cites(etat: presidentielle.Etat, question: str) -> list[str]:
 
 def themes_cites(etat: presidentielle.Etat, question: str) -> list[str]:
     """Thèmes servis nommés dans la question (identifiant, libellé, mots-clés) : ceux de
-    la grille, ou, sans grille, ceux des mesures publiées (presidentielle.themes_servis)."""
+    la banque du quiz, ou, sans banque, ceux des mesures publiées
+    (presidentielle.themes_servis)."""
     texte = simplifiee(question)
     found = []
     for theme in presidentielle.themes_servis(etat):

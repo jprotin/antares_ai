@@ -609,7 +609,7 @@ class Assistant(RouteBase):
             assistant.AUCUN_PASSAGE,
             *(
                 assistant.INTRODUCTION_THEME.format(theme=t.libelle)
-                for t in etat_demo(self.dossier).grille.themes
+                for t in etat_demo(self.dossier).banque.axes
             ),
         }
         for question in (

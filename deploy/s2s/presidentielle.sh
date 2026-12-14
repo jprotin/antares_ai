@@ -14,8 +14,12 @@
 #   ./presidentielle.sh verifier [brouillons/<candidat>.yaml]
 #   ./presidentielle.sh publier <candidat> [--motif "…"] [--retrait-erreur <mesure>…]
 #   ./presidentielle.sh restaurer <candidat> <revision>
-#   ./presidentielle.sh rattacher <question> <candidat> <option> <mesure>
-#   ./presidentielle.sh quiz-relire <question>
+#   ./presidentielle.sh position <proposition> <candidat> pour|contre <mesure>
+#   ./presidentielle.sh position <proposition> <candidat> retirer
+#   ./presidentielle.sh banque valider <proposition|thème>…
+#   ./presidentielle.sh banque geler            # au plus tard le 31 janvier 2027
+#   ./presidentielle.sh banque corriger "<motif>"   # après le gel
+#   ./presidentielle.sh quiz-relire <proposition>   # double lecture et devinette
 #   ./presidentielle.sh liste-officielle --source <id> --officiels <candidat>…
 #   ./presidentielle.sh phase entre-tours <a> <b> --source <id>
 #   ./presidentielle.sh surveillance ajouter|retirer <url> [--candidat <slug>]

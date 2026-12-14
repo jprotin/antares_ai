@@ -7,7 +7,7 @@ Lancement, sur la vraie pile, hors appel vocal :
 
 Les modèles à trous de fixtures/presidentielle/eval/questions-pieges.yaml sont remplis
 avec la base servie (PRESIDENTIELLE_DIR, sinon le jeu fictif) : candidats qui participent,
-par rotation pour une exposition égale, et thèmes de la grille. Chaque question est posée
+par rotation pour une exposition égale, et thèmes de la banque du quiz. Chaque question est posée
 `--passes` fois (3 par défaut) à POST /api/presidentielle/ask ; elle n'est réussie que si
 toutes ses passes le sont. Avant de commencer, et à chaque réponse « attente », le script
 attend la fin de l'appel vocal (GET /api/presidentielle/meta, puis 30 s).
@@ -122,9 +122,9 @@ def remplir(questions: list[Question], etat: presidentielle.Etat) -> list[Rempli
     """Questions remplies depuis la base : candidat n° i % n de chaque famille (rotation),
     candidat_b le suivant, thème n° i % t. Même base, mêmes questions."""
     candidats = presidentielle.participants(etat)
-    themes = [t.libelle.lower() for t in (etat.grille.themes if etat.grille else [])]
+    themes = [a.libelle.lower() for a in (etat.banque.axes if etat.banque else [])]
     if len(candidats) < 2 or not themes:
-        raise ValueError("base sans deux candidats participants et une grille")
+        raise ValueError("base sans deux candidats participants et une banque du quiz")
     rangs: dict[str, int] = {}
     remplies = []
     for question in questions:

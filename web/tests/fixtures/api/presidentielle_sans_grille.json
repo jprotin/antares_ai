@@ -1,5 +1,5 @@
 {
-  "_commentaire": "Sortie du routeur sur le jeu fictif sans quiz/ (grille absente) : thèmes déduits des mesures, quiz indisponible. Version de la base remplacée par 000000000064 (empreinte prise pour un secret par detect-secrets).",
+  "_commentaire": "Sortie du routeur sur le jeu fictif sans quiz/ (banque absente) : thèmes déduits des mesures, quiz indisponible. Version de la base remplacée par 000000000064 (empreinte prise pour un secret par detect-secrets).",
   "presidentielle": {
     "disponible": true,
     "message": null,
@@ -806,13 +806,13 @@
   },
   "presidentielle/quiz": {
     "disponible": false,
-    "message": "La grille du quiz n'est pas encore publiée.",
+    "message": "La banque du quiz n'est pas encore publiée.",
     "jeu": "demonstration",
     "liste": "declares",
     "phase": "declares",
     "qualifies": [],
     "version": "000000000064",
-    "grille_version": null,
+    "banque_version": null,
     "axes_statut": null,
     "barres_visibles": false,
     "gel": null,
@@ -821,8 +821,9 @@
       "bruno-demonstra",
       "carla-exemplia"
     ],
-    "themes": [],
-    "rattachements": []
+    "regle_tirable": "deux-pour-un-contre",
+    "axes": [],
+    "propositions": []
   },
   "ask_theme": {
     "kind": "fiche",

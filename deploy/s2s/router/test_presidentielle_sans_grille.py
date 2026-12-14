@@ -1,6 +1,7 @@
-"""Base sans grille du quiz (cas de la base réelle au démarrage) : thèmes déduits des
-mesures publiées, assistant, quiz indisponible avec un message clair ; jeu de 27 fiches
-d'identité sans mesure ni grille (fictives, domaine exemple.invalid), dont une retirée.
+"""Base sans banque du quiz (cas de la base réelle au démarrage ; nom de fichier hérité
+de l'ancienne grille) : thèmes déduits des mesures publiées, assistant, quiz
+indisponible avec un message clair ; jeu de 27 fiches d'identité sans mesure ni banque
+(fictives, domaine exemple.invalid), dont une retirée.
 
 python -m unittest test_presidentielle_sans_grille (dans router/, cf. README).
 """
@@ -36,7 +37,7 @@ def slug(rang: int) -> str:
 
 def ecrire_jeu_identites(dossier: Path, nombre: int = 27) -> list[str]:
     """Écrit une base de `nombre` fiches d'identité (statut déclaré, une retirée), sans
-    mesure, sans ligne phare, sans grille ni rattachements ; rend les identifiants."""
+    mesure, sans ligne phare, sans banque ni positions ; rend les identifiants."""
     if dossier.exists():
         shutil.rmtree(dossier)
     (dossier / "candidats").mkdir(parents=True)
@@ -133,7 +134,7 @@ def ecrire_jeu_identites(dossier: Path, nombre: int = 27) -> list[str]:
     return slugs
 
 
-class SansGrille(RouteBase):
+class SansBanque(RouteBase):
     """Jeu fictif sans quiz/ : les mesures restent visibles, sous des thèmes déduits."""
 
     def setUp(self):
@@ -173,7 +174,7 @@ class SansGrille(RouteBase):
                 self.assertEqual(mesure["theme_libelle"], libelle)
         # Avertissement pour le propriétaire, fiches servies
         erreurs = self.get("/meta")["erreurs"]
-        self.assertIn(presidentielle.GRILLE_ABSENTE, str(erreurs))
+        self.assertIn(presidentielle.BANQUE_ABSENTE, str(erreurs))
 
     def test_theme_inconnu_de_la_reference_garde_son_identifiant(self):
         def theme_maison(fiche):
@@ -191,29 +192,32 @@ class SansGrille(RouteBase):
             },
         )
 
-    def test_grille_en_defaut_memes_themes_deduits(self):
+    def test_banque_en_defaut_memes_themes_deduits(self):
         shutil.copytree(
             Path(__file__).parent / "fixtures/presidentielle/demo/quiz",
             self.dossier / "quiz",
         )
-        self.modifier("quiz/grille.yaml", lambda g: g.update(axes_statut="inconnu"))
+        self.modifier("quiz/banque.yaml", lambda b: b["axes"][0].update(statut="x"))
         body = self.get()
         self.assertTrue(body["themes"])
         self.assertTrue(all(t["axe"] is None for t in body["themes"]))
         quiz = self.get("/quiz")
         self.assertFalse(quiz["disponible"])
-        self.assertEqual(quiz["message"], presidentielle_api.GRILLE_EN_CORRECTION)
+        self.assertEqual(quiz["message"], presidentielle_api.BANQUE_EN_CORRECTION)
 
-    def test_grille_en_defaut_sans_un_theme_aucune_fiche_ecartee(self):
-        # Grille lisible mais en défaut, privée du thème santé : les fiches qui ont une
+    def test_banque_en_defaut_sans_un_theme_aucune_fiche_ecartee(self):
+        # Banque lisible mais en défaut, privée du thème santé : les fiches qui ont une
         # mesure sur la santé restent servies, la mesure aussi, signalée au propriétaire
         shutil.copytree(
             Path(__file__).parent / "fixtures/presidentielle/demo/quiz",
             self.dossier / "quiz",
         )
         self.modifier(
-            "quiz/grille.yaml",
-            lambda g: g.update(themes=[t for t in g["themes"] if t["id"] != "sante"]),
+            "quiz/banque.yaml",
+            lambda b: b.update(
+                axes=[a for a in b["axes"] if a["theme"] != "sante"],
+                propositions=[p for p in b["propositions"] if p["theme"] != "sante"],
+            ),
         )
         body = self.get()
         ids = [c["id"] for c in body["candidats"]]
@@ -225,10 +229,10 @@ class SansGrille(RouteBase):
         self.assertIn("sante", {m["theme"] for m in aline["mesures"]})
         self.assertIn("sante", {t["id"] for t in body["themes"]})
         erreurs = str(self.get("/meta")["erreurs"])
-        self.assertIn("grille en défaut : mesure servie", erreurs)
+        self.assertIn("banque en défaut : mesure servie", erreurs)
 
-    def test_grille_valide_theme_inconnu_ecarte_la_fiche(self):
-        # Grille valide : un thème inconnu reste une erreur de saisie (fiche écartée)
+    def test_banque_valide_theme_inconnu_ecarte_la_fiche(self):
+        # Banque valide : un thème inconnu reste une erreur de saisie (fiche écartée)
         shutil.copytree(
             Path(__file__).parent / "fixtures/presidentielle/demo/quiz",
             self.dossier / "quiz",
@@ -242,11 +246,11 @@ class SansGrille(RouteBase):
         self.assertNotIn("gaston-fictorin", ids)
         self.assertIn("numerique", str(self.get("/meta")["erreurs"]))
 
-    def test_quiz_message_grille_non_publiee(self):
+    def test_quiz_message_banque_non_publiee(self):
         quiz = self.get("/quiz")
         self.assertFalse(quiz["disponible"])
-        self.assertEqual(quiz["message"], "La grille du quiz n'est pas encore publiée.")
-        self.assertEqual(quiz["themes"], [])
+        self.assertEqual(quiz["message"], "La banque du quiz n'est pas encore publiée.")
+        self.assertEqual((quiz["axes"], quiz["propositions"]), ([], []))
 
     def test_assistant_reconnait_les_themes_deduits(self):
         reponse = self.ok("Que propose Aline Fictiva sur la santé ?")
@@ -269,7 +273,7 @@ class SansGrille(RouteBase):
 
 
 class JeuIdentites(RouteBase):
-    """27 fiches d'identité, sans mesure ni grille (cas de la base réelle)."""
+    """27 fiches d'identité, sans mesure ni banque (cas de la base réelle)."""
 
     def setUp(self):
         super().setUp()
@@ -292,7 +296,7 @@ class JeuIdentites(RouteBase):
             self.assertEqual(candidat["mesures"], [])
         statuts = [c["statut"] for c in body["candidats"]]
         self.assertEqual(statuts.count("retire"), 1)
-        # Aucune erreur pour le propriétaire : ni grille attendue, ni fiche écartée
+        # Aucune erreur pour le propriétaire : ni banque attendue, ni fiche écartée
         self.assertEqual(self.get("/meta")["erreurs"], [])
 
     def test_assistant_repond_sans_modele(self):
@@ -325,7 +329,7 @@ class JeuIdentites(RouteBase):
     def test_quiz_indisponible_message(self):
         quiz = self.get("/quiz")
         self.assertFalse(quiz["disponible"])
-        self.assertEqual(quiz["message"], presidentielle_api.GRILLE_NON_PUBLIEE)
+        self.assertEqual(quiz["message"], presidentielle_api.BANQUE_NON_PUBLIEE)
         self.assertEqual(len(quiz["participants"]), 26)
 
     def test_evolution_v1(self):

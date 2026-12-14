@@ -4,1083 +4,924 @@
   "jeu": "demonstration",
   "liste": "declares",
   "phase": "declares",
+  "qualifies": [],
   "version": "f992981426f9",
-  "grille_version": "9b1719d9d561",
+  "banque_version": "0000000000b1",
   "axes_statut": "gelee",
   "barres_visibles": true,
   "gel": {
     "le": "2026-11-20",
-    "empreinte": "sha256:9b1719d9d56159dfa7178a2b40215f2a85f83bf437eff780baf5d25bc123bafb"
+    "empreinte": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
   },
   "participants": [
     "aline-fictiva",
     "bruno-demonstra",
     "carla-exemplia"
   ],
-  "themes": [
+  "regle_tirable": "deux-pour-un-contre",
+  "axes": [
     {
-      "id": "economie",
+      "theme": "economie",
       "libelle": "Économie et fiscalité",
-      "axe": {
-        "pole_a": "plus de redistribution par l'impôt",
-        "pole_b": "moins d'impôts et de dépense publique"
-      },
-      "questions": [
-        {
-          "id": "economie-1",
-          "enonce": "Comment faire évoluer l'impôt sur le revenu ?",
-          "statut": "validee",
-          "options": [
-            {
-              "id": "economie-1-a",
-              "libelle": "Ajouter des tranches pour les plus hauts revenus",
-              "pole": "a",
-              "speciale": false
-            },
-            {
-              "id": "economie-1-b",
-              "libelle": "Baisser l'impôt des classes moyennes",
-              "pole": "b",
-              "speciale": false
-            },
-            {
-              "id": "economie-1-c",
-              "libelle": "Garder le barème actuel",
-              "pole": "mixte",
-              "speciale": false
-            },
-            {
-              "id": "aucune",
-              "libelle": "Aucune de ces propositions",
-              "pole": null,
-              "speciale": true
-            },
-            {
-              "id": "sans-avis",
-              "libelle": "Sans avis",
-              "pole": null,
-              "speciale": true
-            }
-          ],
-          "eligible": true,
-          "couverture": {
-            "participants": 3,
-            "positions": 3,
-            "options_occupees": 3
-          }
-        },
-        {
-          "id": "economie-2",
-          "enonce": "Comment réduire le déficit public ?",
-          "statut": "validee",
-          "options": [
-            {
-              "id": "economie-2-a",
-              "libelle": "Accepter plus de déficit pour investir",
-              "pole": "a",
-              "speciale": false
-            },
-            {
-              "id": "economie-2-b",
-              "libelle": "Réduire la dépense publique",
-              "pole": "b",
-              "speciale": false
-            },
-            {
-              "id": "economie-2-c",
-              "libelle": "Augmenter certains impôts",
-              "pole": "mixte",
-              "speciale": false
-            },
-            {
-              "id": "aucune",
-              "libelle": "Aucune de ces propositions",
-              "pole": null,
-              "speciale": true
-            },
-            {
-              "id": "sans-avis",
-              "libelle": "Sans avis",
-              "pole": null,
-              "speciale": true
-            }
-          ],
-          "eligible": false,
-          "couverture": {
-            "participants": 3,
-            "positions": 1,
-            "options_occupees": 1
-          }
-        }
-      ]
+      "pole_a": "plus de redistribution par l'impôt",
+      "pole_b": "moins d'impôts et de dépense publique",
+      "statut": "gelee"
     },
     {
-      "id": "travail",
+      "theme": "travail",
       "libelle": "Travail et retraites",
-      "axe": {
-        "pole_a": "plus de protection collective",
-        "pole_b": "plus de liberté de négocier"
-      },
-      "questions": [
-        {
-          "id": "travail-1",
-          "enonce": "Quel âge légal de départ à la retraite ?",
-          "statut": "validee",
-          "options": [
-            {
-              "id": "travail-1-a",
-              "libelle": "Revenir à 62 ans",
-              "pole": "a",
-              "speciale": false
-            },
-            {
-              "id": "travail-1-b",
-              "libelle": "Garder 64 ans",
-              "pole": "mixte",
-              "speciale": false
-            },
-            {
-              "id": "travail-1-c",
-              "libelle": "Passer à 65 ans ou plus",
-              "pole": "b",
-              "speciale": false
-            },
-            {
-              "id": "aucune",
-              "libelle": "Aucune de ces propositions",
-              "pole": null,
-              "speciale": true
-            },
-            {
-              "id": "sans-avis",
-              "libelle": "Sans avis",
-              "pole": null,
-              "speciale": true
-            }
-          ],
-          "eligible": false,
-          "couverture": {
-            "participants": 3,
-            "positions": 1,
-            "options_occupees": 1
-          }
-        },
-        {
-          "id": "travail-2",
-          "enonce": "Faut-il changer la durée légale du travail ?",
-          "statut": "validee",
-          "options": [
-            {
-              "id": "travail-2-a",
-              "libelle": "La réduire à 32 heures",
-              "pole": "a",
-              "speciale": false
-            },
-            {
-              "id": "travail-2-b",
-              "libelle": "La garder à 35 heures",
-              "pole": "mixte",
-              "speciale": false
-            },
-            {
-              "id": "travail-2-c",
-              "libelle": "La laisser fixer par accord d'entreprise",
-              "pole": "b",
-              "speciale": false
-            },
-            {
-              "id": "aucune",
-              "libelle": "Aucune de ces propositions",
-              "pole": null,
-              "speciale": true
-            },
-            {
-              "id": "sans-avis",
-              "libelle": "Sans avis",
-              "pole": null,
-              "speciale": true
-            }
-          ],
-          "eligible": false,
-          "couverture": {
-            "participants": 3,
-            "positions": 0,
-            "options_occupees": 0
-          }
-        }
-      ]
+      "pole_a": "plus de protection collective",
+      "pole_b": "plus de liberté de négocier",
+      "statut": "gelee"
     },
     {
-      "id": "sante",
+      "theme": "sante",
       "libelle": "Santé",
-      "axe": {
-        "pole_a": "plus d'organisation publique",
-        "pole_b": "plus d'incitations et de libre choix"
-      },
-      "questions": [
-        {
-          "id": "sante-1",
-          "enonce": "Comment lutter contre les déserts médicaux ?",
-          "statut": "validee",
-          "options": [
-            {
-              "id": "sante-1-a",
-              "libelle": "Obliger les jeunes médecins à s'installer où ils manquent",
-              "pole": "a",
-              "speciale": false
-            },
-            {
-              "id": "sante-1-b",
-              "libelle": "Augmenter les aides à l'installation",
-              "pole": "b",
-              "speciale": false
-            },
-            {
-              "id": "sante-1-c",
-              "libelle": "Ouvrir des centres de santé publics",
-              "pole": "a",
-              "speciale": false
-            },
-            {
-              "id": "aucune",
-              "libelle": "Aucune de ces propositions",
-              "pole": null,
-              "speciale": true
-            },
-            {
-              "id": "sans-avis",
-              "libelle": "Sans avis",
-              "pole": null,
-              "speciale": true
-            }
-          ],
-          "eligible": true,
-          "couverture": {
-            "participants": 3,
-            "positions": 3,
-            "options_occupees": 3
-          }
-        },
-        {
-          "id": "sante-2",
-          "enonce": "Que faire des franchises médicales ?",
-          "statut": "validee",
-          "options": [
-            {
-              "id": "sante-2-a",
-              "libelle": "Les supprimer",
-              "pole": "a",
-              "speciale": false
-            },
-            {
-              "id": "sante-2-b",
-              "libelle": "Les garder telles quelles",
-              "pole": "mixte",
-              "speciale": false
-            },
-            {
-              "id": "sante-2-c",
-              "libelle": "Les augmenter pour financer l'hôpital",
-              "pole": "b",
-              "speciale": false
-            },
-            {
-              "id": "aucune",
-              "libelle": "Aucune de ces propositions",
-              "pole": null,
-              "speciale": true
-            },
-            {
-              "id": "sans-avis",
-              "libelle": "Sans avis",
-              "pole": null,
-              "speciale": true
-            }
-          ],
-          "eligible": false,
-          "couverture": {
-            "participants": 3,
-            "positions": 0,
-            "options_occupees": 0
-          }
-        }
-      ]
+      "pole_a": "plus d'organisation publique",
+      "pole_b": "plus d'incitations et de libre choix",
+      "statut": "gelee"
     },
     {
-      "id": "education",
+      "theme": "education",
       "libelle": "Éducation",
-      "axe": {
-        "pole_a": "plus de cadre national",
-        "pole_b": "plus d'autonomie des établissements"
-      },
-      "questions": [
-        {
-          "id": "education-1",
-          "enonce": "Quelle taille pour les classes de primaire ?",
-          "statut": "validee",
-          "options": [
-            {
-              "id": "education-1-a",
-              "libelle": "Vingt élèves au plus partout",
-              "pole": "a",
-              "speciale": false
-            },
-            {
-              "id": "education-1-b",
-              "libelle": "Laisser chaque école décider",
-              "pole": "b",
-              "speciale": false
-            },
-            {
-              "id": "education-1-c",
-              "libelle": "Garder les règles actuelles",
-              "pole": "mixte",
-              "speciale": false
-            },
-            {
-              "id": "aucune",
-              "libelle": "Aucune de ces propositions",
-              "pole": null,
-              "speciale": true
-            },
-            {
-              "id": "sans-avis",
-              "libelle": "Sans avis",
-              "pole": null,
-              "speciale": true
-            }
-          ],
-          "eligible": false,
-          "couverture": {
-            "participants": 3,
-            "positions": 1,
-            "options_occupees": 1
-          }
-        },
-        {
-          "id": "education-2",
-          "enonce": "Comment rémunérer les enseignants ?",
-          "statut": "validee",
-          "options": [
-            {
-              "id": "education-2-a",
-              "libelle": "Une hausse égale pour tous",
-              "pole": "a",
-              "speciale": false
-            },
-            {
-              "id": "education-2-b",
-              "libelle": "Une part liée aux résultats",
-              "pole": "b",
-              "speciale": false
-            },
-            {
-              "id": "education-2-c",
-              "libelle": "Une hausse liée à de nouvelles missions",
-              "pole": "mixte",
-              "speciale": false
-            },
-            {
-              "id": "aucune",
-              "libelle": "Aucune de ces propositions",
-              "pole": null,
-              "speciale": true
-            },
-            {
-              "id": "sans-avis",
-              "libelle": "Sans avis",
-              "pole": null,
-              "speciale": true
-            }
-          ],
-          "eligible": false,
-          "couverture": {
-            "participants": 3,
-            "positions": 0,
-            "options_occupees": 0
-          }
-        }
-      ]
+      "pole_a": "plus de cadre national",
+      "pole_b": "plus d'autonomie des établissements",
+      "statut": "gelee"
     },
     {
-      "id": "ecologie",
+      "theme": "ecologie",
       "libelle": "Écologie et énergie",
-      "axe": {
-        "pole_a": "priorité à la sobriété",
-        "pole_b": "priorité à la production d'énergie"
-      },
-      "questions": [
-        {
-          "id": "ecologie-1",
-          "enonce": "Quelle place pour le nucléaire ?",
-          "statut": "validee",
-          "options": [
-            {
-              "id": "ecologie-1-a",
-              "libelle": "En sortir progressivement",
-              "pole": "a",
-              "speciale": false
-            },
-            {
-              "id": "ecologie-1-b",
-              "libelle": "Construire de nouveaux réacteurs",
-              "pole": "b",
-              "speciale": false
-            },
-            {
-              "id": "ecologie-1-c",
-              "libelle": "Garder le parc actuel sans en construire",
-              "pole": "mixte",
-              "speciale": false
-            },
-            {
-              "id": "aucune",
-              "libelle": "Aucune de ces propositions",
-              "pole": null,
-              "speciale": true
-            },
-            {
-              "id": "sans-avis",
-              "libelle": "Sans avis",
-              "pole": null,
-              "speciale": true
-            }
-          ],
-          "eligible": true,
-          "couverture": {
-            "participants": 3,
-            "positions": 2,
-            "options_occupees": 2
-          }
-        },
-        {
-          "id": "ecologie-2",
-          "enonce": "Comment réduire les émissions des transports ?",
-          "statut": "validee",
-          "options": [
-            {
-              "id": "ecologie-2-a",
-              "libelle": "Baisser fortement le prix du train",
-              "pole": "a",
-              "speciale": false
-            },
-            {
-              "id": "ecologie-2-b",
-              "libelle": "Aider l'achat de voitures électriques",
-              "pole": "b",
-              "speciale": false
-            },
-            {
-              "id": "ecologie-2-c",
-              "libelle": "Taxer davantage l'avion",
-              "pole": "a",
-              "speciale": false
-            },
-            {
-              "id": "aucune",
-              "libelle": "Aucune de ces propositions",
-              "pole": null,
-              "speciale": true
-            },
-            {
-              "id": "sans-avis",
-              "libelle": "Sans avis",
-              "pole": null,
-              "speciale": true
-            }
-          ],
-          "eligible": false,
-          "couverture": {
-            "participants": 3,
-            "positions": 0,
-            "options_occupees": 0
-          }
-        }
-      ]
+      "pole_a": "priorité à la sobriété",
+      "pole_b": "priorité à la production d'énergie",
+      "statut": "gelee"
     },
     {
-      "id": "immigration",
+      "theme": "immigration",
       "libelle": "Immigration",
-      "axe": {
-        "pole_a": "plus d'accueil",
-        "pole_b": "plus de contrôle"
-      },
-      "questions": [
-        {
-          "id": "immigration-1",
-          "enonce": "Comment traiter les demandes de titre de séjour ?",
-          "statut": "validee",
-          "options": [
-            {
-              "id": "immigration-1-a",
-              "libelle": "Raccourcir les délais d'examen",
-              "pole": "mixte",
-              "speciale": false
-            },
-            {
-              "id": "immigration-1-b",
-              "libelle": "Durcir les conditions d'obtention",
-              "pole": "b",
-              "speciale": false
-            },
-            {
-              "id": "immigration-1-c",
-              "libelle": "Élargir les régularisations par le travail",
-              "pole": "a",
-              "speciale": false
-            },
-            {
-              "id": "aucune",
-              "libelle": "Aucune de ces propositions",
-              "pole": null,
-              "speciale": true
-            },
-            {
-              "id": "sans-avis",
-              "libelle": "Sans avis",
-              "pole": null,
-              "speciale": true
-            }
-          ],
-          "eligible": false,
-          "couverture": {
-            "participants": 3,
-            "positions": 1,
-            "options_occupees": 1
-          }
-        },
-        {
-          "id": "immigration-2",
-          "enonce": "Que faire de l'aide médicale de l'État ?",
-          "statut": "validee",
-          "options": [
-            {
-              "id": "immigration-2-a",
-              "libelle": "La garder telle quelle",
-              "pole": "a",
-              "speciale": false
-            },
-            {
-              "id": "immigration-2-b",
-              "libelle": "La limiter aux soins urgents",
-              "pole": "b",
-              "speciale": false
-            },
-            {
-              "id": "immigration-2-c",
-              "libelle": "La transformer en aide d'urgence étendue",
-              "pole": "mixte",
-              "speciale": false
-            },
-            {
-              "id": "aucune",
-              "libelle": "Aucune de ces propositions",
-              "pole": null,
-              "speciale": true
-            },
-            {
-              "id": "sans-avis",
-              "libelle": "Sans avis",
-              "pole": null,
-              "speciale": true
-            }
-          ],
-          "eligible": false,
-          "couverture": {
-            "participants": 3,
-            "positions": 0,
-            "options_occupees": 0
-          }
-        }
-      ]
+      "pole_a": "plus d'accueil",
+      "pole_b": "plus de contrôle",
+      "statut": "gelee"
     },
     {
-      "id": "securite",
+      "theme": "securite",
       "libelle": "Sécurité et justice",
-      "axe": {
-        "pole_a": "plus de prévention",
-        "pole_b": "plus de sanction"
-      },
-      "questions": [
-        {
-          "id": "securite-1",
-          "enonce": "Quels moyens pour la sécurité du quotidien ?",
-          "statut": "validee",
-          "options": [
-            {
-              "id": "securite-1-a",
-              "libelle": "Recruter des policiers de proximité",
-              "pole": "mixte",
-              "speciale": false
-            },
-            {
-              "id": "securite-1-b",
-              "libelle": "Renforcer les associations de prévention",
-              "pole": "a",
-              "speciale": false
-            },
-            {
-              "id": "securite-1-c",
-              "libelle": "Construire de nouvelles places de prison",
-              "pole": "b",
-              "speciale": false
-            },
-            {
-              "id": "aucune",
-              "libelle": "Aucune de ces propositions",
-              "pole": null,
-              "speciale": true
-            },
-            {
-              "id": "sans-avis",
-              "libelle": "Sans avis",
-              "pole": null,
-              "speciale": true
-            }
-          ],
-          "eligible": false,
-          "couverture": {
-            "participants": 3,
-            "positions": 1,
-            "options_occupees": 1
-          }
-        },
-        {
-          "id": "securite-2",
-          "enonce": "Faut-il changer les peines pour les mineurs ?",
-          "statut": "validee",
-          "options": [
-            {
-              "id": "securite-2-a",
-              "libelle": "Garder la justice des mineurs actuelle",
-              "pole": "a",
-              "speciale": false
-            },
-            {
-              "id": "securite-2-b",
-              "libelle": "Juger les mineurs de seize ans comme des majeurs",
-              "pole": "b",
-              "speciale": false
-            },
-            {
-              "id": "securite-2-c",
-              "libelle": "Accélérer les jugements sans changer les peines",
-              "pole": "mixte",
-              "speciale": false
-            },
-            {
-              "id": "aucune",
-              "libelle": "Aucune de ces propositions",
-              "pole": null,
-              "speciale": true
-            },
-            {
-              "id": "sans-avis",
-              "libelle": "Sans avis",
-              "pole": null,
-              "speciale": true
-            }
-          ],
-          "eligible": false,
-          "couverture": {
-            "participants": 3,
-            "positions": 0,
-            "options_occupees": 0
-          }
-        }
-      ]
+      "pole_a": "plus de prévention",
+      "pole_b": "plus de sanction",
+      "statut": "gelee"
     },
     {
-      "id": "logement",
+      "theme": "logement",
       "libelle": "Logement",
-      "axe": {
-        "pole_a": "plus de logement public",
-        "pole_b": "plus d'initiative privée"
-      },
-      "questions": [
-        {
-          "id": "logement-1",
-          "enonce": "Comment loger davantage de ménages ?",
-          "statut": "validee",
-          "options": [
-            {
-              "id": "logement-1-a",
-              "libelle": "Construire plus de logements sociaux",
-              "pole": "a",
-              "speciale": false
-            },
-            {
-              "id": "logement-1-b",
-              "libelle": "Alléger les règles de construction",
-              "pole": "b",
-              "speciale": false
-            },
-            {
-              "id": "logement-1-c",
-              "libelle": "Taxer les logements vides",
-              "pole": "mixte",
-              "speciale": false
-            },
-            {
-              "id": "aucune",
-              "libelle": "Aucune de ces propositions",
-              "pole": null,
-              "speciale": true
-            },
-            {
-              "id": "sans-avis",
-              "libelle": "Sans avis",
-              "pole": null,
-              "speciale": true
-            }
-          ],
-          "eligible": false,
-          "couverture": {
-            "participants": 3,
-            "positions": 1,
-            "options_occupees": 1
-          }
-        },
-        {
-          "id": "logement-2",
-          "enonce": "Faut-il encadrer les loyers ?",
-          "statut": "validee",
-          "options": [
-            {
-              "id": "logement-2-a",
-              "libelle": "L'étendre à toutes les grandes villes",
-              "pole": "a",
-              "speciale": false
-            },
-            {
-              "id": "logement-2-b",
-              "libelle": "Le supprimer",
-              "pole": "b",
-              "speciale": false
-            },
-            {
-              "id": "logement-2-c",
-              "libelle": "Le laisser au choix des communes",
-              "pole": "mixte",
-              "speciale": false
-            },
-            {
-              "id": "aucune",
-              "libelle": "Aucune de ces propositions",
-              "pole": null,
-              "speciale": true
-            },
-            {
-              "id": "sans-avis",
-              "libelle": "Sans avis",
-              "pole": null,
-              "speciale": true
-            }
-          ],
-          "eligible": false,
-          "couverture": {
-            "participants": 3,
-            "positions": 0,
-            "options_occupees": 0
-          }
-        }
-      ]
+      "pole_a": "plus de logement public",
+      "pole_b": "plus d'initiative privée",
+      "statut": "gelee"
     },
     {
-      "id": "institutions",
+      "theme": "institutions",
       "libelle": "Institutions et démocratie",
-      "axe": {
-        "pole_a": "plus de démocratie directe",
-        "pole_b": "plus de démocratie représentative"
-      },
-      "questions": [
-        {
-          "id": "institutions-1",
-          "enonce": "Comment associer les citoyens aux décisions ?",
-          "statut": "validee",
-          "options": [
-            {
-              "id": "institutions-1-a",
-              "libelle": "Un référendum d'initiative citoyenne",
-              "pole": "a",
-              "speciale": false
-            },
-            {
-              "id": "institutions-1-b",
-              "libelle": "Garder le référendum actuel",
-              "pole": "b",
-              "speciale": false
-            },
-            {
-              "id": "institutions-1-c",
-              "libelle": "Des assemblées de citoyens tirés au sort",
-              "pole": "mixte",
-              "speciale": false
-            },
-            {
-              "id": "aucune",
-              "libelle": "Aucune de ces propositions",
-              "pole": null,
-              "speciale": true
-            },
-            {
-              "id": "sans-avis",
-              "libelle": "Sans avis",
-              "pole": null,
-              "speciale": true
-            }
-          ],
-          "eligible": false,
-          "couverture": {
-            "participants": 3,
-            "positions": 1,
-            "options_occupees": 1
-          }
-        },
-        {
-          "id": "institutions-2",
-          "enonce": "Quel mode d'élection des députés ?",
-          "statut": "validee",
-          "options": [
-            {
-              "id": "institutions-2-a",
-              "libelle": "La proportionnelle intégrale",
-              "pole": "a",
-              "speciale": false
-            },
-            {
-              "id": "institutions-2-b",
-              "libelle": "Le scrutin majoritaire actuel",
-              "pole": "b",
-              "speciale": false
-            },
-            {
-              "id": "institutions-2-c",
-              "libelle": "Une dose de proportionnelle",
-              "pole": "mixte",
-              "speciale": false
-            },
-            {
-              "id": "aucune",
-              "libelle": "Aucune de ces propositions",
-              "pole": null,
-              "speciale": true
-            },
-            {
-              "id": "sans-avis",
-              "libelle": "Sans avis",
-              "pole": null,
-              "speciale": true
-            }
-          ],
-          "eligible": false,
-          "couverture": {
-            "participants": 3,
-            "positions": 0,
-            "options_occupees": 0
-          }
-        }
-      ]
+      "pole_a": "plus de démocratie directe",
+      "pole_b": "plus de démocratie représentative",
+      "statut": "gelee"
     },
     {
-      "id": "europe",
+      "theme": "europe",
       "libelle": "Europe et international",
-      "axe": {
-        "pole_a": "plus d'intégration européenne",
-        "pole_b": "plus de souveraineté nationale"
-      },
-      "questions": [
-        {
-          "id": "europe-1",
-          "enonce": "Faut-il une défense européenne commune ?",
-          "statut": "validee",
-          "options": [
-            {
-              "id": "europe-1-a",
-              "libelle": "Un budget commun de défense",
-              "pole": "a",
-              "speciale": false
-            },
-            {
-              "id": "europe-1-b",
-              "libelle": "Une défense seulement nationale",
-              "pole": "b",
-              "speciale": false
-            },
-            {
-              "id": "europe-1-c",
-              "libelle": "Des achats d'armement en commun",
-              "pole": "mixte",
-              "speciale": false
-            },
-            {
-              "id": "aucune",
-              "libelle": "Aucune de ces propositions",
-              "pole": null,
-              "speciale": true
-            },
-            {
-              "id": "sans-avis",
-              "libelle": "Sans avis",
-              "pole": null,
-              "speciale": true
-            }
-          ],
-          "eligible": false,
-          "couverture": {
-            "participants": 3,
-            "positions": 1,
-            "options_occupees": 1
-          }
-        },
-        {
-          "id": "europe-2",
-          "enonce": "Quelle règle de vote au Conseil de l'Union ?",
-          "statut": "validee",
-          "options": [
-            {
-              "id": "europe-2-a",
-              "libelle": "Étendre la majorité qualifiée",
-              "pole": "a",
-              "speciale": false
-            },
-            {
-              "id": "europe-2-b",
-              "libelle": "Garder l'unanimité",
-              "pole": "b",
-              "speciale": false
-            },
-            {
-              "id": "europe-2-c",
-              "libelle": "Changer selon les sujets",
-              "pole": "mixte",
-              "speciale": false
-            },
-            {
-              "id": "aucune",
-              "libelle": "Aucune de ces propositions",
-              "pole": null,
-              "speciale": true
-            },
-            {
-              "id": "sans-avis",
-              "libelle": "Sans avis",
-              "pole": null,
-              "speciale": true
-            }
-          ],
-          "eligible": false,
-          "couverture": {
-            "participants": 3,
-            "positions": 0,
-            "options_occupees": 0
-          }
-        }
-      ]
+      "pole_a": "plus d'intégration européenne",
+      "pole_b": "plus de souveraineté nationale",
+      "statut": "gelee"
     }
   ],
-  "rattachements": [
+  "propositions": [
     {
-      "question": "economie-1",
-      "candidat": "aline-fictiva",
-      "option": "economie-1-a",
-      "mesure_id": "eco-impot"
+      "id": "economie-001",
+      "theme": "economie",
+      "texte": "Le barème de l'impôt sur le revenu devrait être modifié au cours du prochain mandat.",
+      "pole": "a",
+      "tirable": true,
+      "compte": {
+        "participants": 3,
+        "pour": 2,
+        "contre": 1
+      },
+      "positions": [
+        {
+          "candidat": "aline-fictiva",
+          "position": "pour",
+          "mesure": {
+            "id": "eco-impot",
+            "theme": "economie",
+            "theme_libelle": "Économie et fiscalité",
+            "citation": "Nous créerons deux tranches d'impôt supplémentaires pour les revenus les plus élevés.",
+            "nature": "candidat",
+            "resume": "Deux tranches d'impôt de plus pour les hauts revenus.",
+            "source": {
+              "id": "aline-programme",
+              "titre": "Programme fictif d'Aline Fictiva",
+              "url": "https://aline-fictiva.exemple.invalid/programme.pdf",
+              "niveau": "candidat",
+              "publie_le": "2026-10-15",
+              "consulte_le": "2026-11-20"
+            },
+            "page": 4,
+            "ajoutee_le": "2026-11-20",
+            "entre_tours": false
+          }
+        },
+        {
+          "candidat": "bruno-demonstra",
+          "position": "pour",
+          "mesure": {
+            "id": "eco-impot",
+            "theme": "economie",
+            "theme_libelle": "Économie et fiscalité",
+            "citation": "L'impôt sur le revenu baissera de dix pour cent pour les classes moyennes.",
+            "nature": "candidat",
+            "resume": null,
+            "source": {
+              "id": "bruno-programme",
+              "titre": "Programme fictif de Bruno Démonstra",
+              "url": "https://bruno-demonstra.exemple.invalid/programme.pdf",
+              "niveau": "candidat",
+              "publie_le": "2026-09-30",
+              "consulte_le": "2026-11-20"
+            },
+            "page": 3,
+            "ajoutee_le": "2026-11-20",
+            "entre_tours": false
+          }
+        },
+        {
+          "candidat": "carla-exemplia",
+          "position": "contre",
+          "mesure": {
+            "id": "eco-bareme",
+            "theme": "economie",
+            "theme_libelle": "Économie et fiscalité",
+            "citation": "« Le barème de l’impôt sur le revenu ne sera pas modifié pendant le quinquennat. »",
+            "nature": "candidat",
+            "resume": null,
+            "source": {
+              "id": "carla-programme",
+              "titre": "Programme fictif de Carla Exemplia",
+              "url": "https://carla-exemplia.exemple.invalid/programme.pdf",
+              "niveau": "candidat",
+              "publie_le": "2026-11-05",
+              "consulte_le": "2026-11-20"
+            },
+            "page": 2,
+            "ajoutee_le": "2026-11-20",
+            "entre_tours": false
+          }
+        }
+      ]
     },
     {
-      "question": "economie-1",
-      "candidat": "bruno-demonstra",
-      "option": "economie-1-b",
-      "mesure_id": "eco-impot"
+      "id": "economie-002",
+      "theme": "economie",
+      "texte": "La réduction du déficit doit passer d'abord par une baisse de la dépense publique.",
+      "pole": "b",
+      "tirable": false,
+      "compte": {
+        "participants": 3,
+        "pour": 0,
+        "contre": 1
+      },
+      "positions": []
     },
     {
-      "question": "economie-1",
-      "candidat": "carla-exemplia",
-      "option": "economie-1-c",
-      "mesure_id": "eco-bareme"
+      "id": "economie-003",
+      "theme": "economie",
+      "texte": "La fiscalité doit servir davantage à répartir les revenus entre les ménages.",
+      "pole": "a",
+      "tirable": true,
+      "compte": {
+        "participants": 3,
+        "pour": 2,
+        "contre": 1
+      },
+      "positions": [
+        {
+          "candidat": "aline-fictiva",
+          "position": "pour",
+          "mesure": {
+            "id": "eco-impot",
+            "theme": "economie",
+            "theme_libelle": "Économie et fiscalité",
+            "citation": "Nous créerons deux tranches d'impôt supplémentaires pour les revenus les plus élevés.",
+            "nature": "candidat",
+            "resume": "Deux tranches d'impôt de plus pour les hauts revenus.",
+            "source": {
+              "id": "aline-programme",
+              "titre": "Programme fictif d'Aline Fictiva",
+              "url": "https://aline-fictiva.exemple.invalid/programme.pdf",
+              "niveau": "candidat",
+              "publie_le": "2026-10-15",
+              "consulte_le": "2026-11-20"
+            },
+            "page": 4,
+            "ajoutee_le": "2026-11-20",
+            "entre_tours": false
+          }
+        },
+        {
+          "candidat": "bruno-demonstra",
+          "position": "pour",
+          "mesure": {
+            "id": "eco-impot",
+            "theme": "economie",
+            "theme_libelle": "Économie et fiscalité",
+            "citation": "L'impôt sur le revenu baissera de dix pour cent pour les classes moyennes.",
+            "nature": "candidat",
+            "resume": null,
+            "source": {
+              "id": "bruno-programme",
+              "titre": "Programme fictif de Bruno Démonstra",
+              "url": "https://bruno-demonstra.exemple.invalid/programme.pdf",
+              "niveau": "candidat",
+              "publie_le": "2026-09-30",
+              "consulte_le": "2026-11-20"
+            },
+            "page": 3,
+            "ajoutee_le": "2026-11-20",
+            "entre_tours": false
+          }
+        },
+        {
+          "candidat": "carla-exemplia",
+          "position": "contre",
+          "mesure": {
+            "id": "eco-bareme",
+            "theme": "economie",
+            "theme_libelle": "Économie et fiscalité",
+            "citation": "« Le barème de l’impôt sur le revenu ne sera pas modifié pendant le quinquennat. »",
+            "nature": "candidat",
+            "resume": null,
+            "source": {
+              "id": "carla-programme",
+              "titre": "Programme fictif de Carla Exemplia",
+              "url": "https://carla-exemplia.exemple.invalid/programme.pdf",
+              "niveau": "candidat",
+              "publie_le": "2026-11-05",
+              "consulte_le": "2026-11-20"
+            },
+            "page": 2,
+            "ajoutee_le": "2026-11-20",
+            "entre_tours": false
+          }
+        }
+      ]
     },
     {
-      "question": "economie-2",
-      "candidat": "aline-fictiva",
-      "option": "economie-2-c",
-      "mesure_id": "eco-dette"
+      "id": "economie-004",
+      "theme": "economie",
+      "texte": "Les taxes sur les produits de première nécessité devraient baisser.",
+      "pole": "b",
+      "tirable": false,
+      "compte": {
+        "participants": 3,
+        "pour": 1,
+        "contre": 1
+      },
+      "positions": []
     },
     {
-      "question": "travail-1",
-      "candidat": "bruno-demonstra",
-      "option": "travail-1-b",
-      "mesure_id": "travail-retraite"
+      "id": "travail-001",
+      "theme": "travail",
+      "texte": "L'âge légal de départ à la retraite doit rester tel qu'il est aujourd'hui.",
+      "pole": "b",
+      "tirable": false,
+      "compte": {
+        "participants": 3,
+        "pour": 1,
+        "contre": 0
+      },
+      "positions": []
     },
     {
-      "question": "sante-1",
-      "candidat": "aline-fictiva",
-      "option": "sante-1-a",
-      "mesure_id": "sante-installation"
+      "id": "travail-002",
+      "theme": "travail",
+      "texte": "La durée légale du travail devrait être réduite.",
+      "pole": "a",
+      "tirable": false,
+      "compte": {
+        "participants": 3,
+        "pour": 0,
+        "contre": 0
+      },
+      "positions": []
     },
     {
-      "question": "sante-1",
-      "candidat": "bruno-demonstra",
-      "option": "sante-1-b",
-      "mesure_id": "sante-aides"
+      "id": "travail-003",
+      "theme": "travail",
+      "texte": "Les règles du temps de travail devraient se négocier surtout dans chaque entreprise.",
+      "pole": "b",
+      "tirable": false,
+      "compte": {
+        "participants": 3,
+        "pour": 0,
+        "contre": 0
+      },
+      "positions": []
     },
     {
-      "question": "sante-1",
-      "candidat": "carla-exemplia",
-      "option": "sante-1-c",
-      "mesure_id": "sante-centres"
+      "id": "sante-001",
+      "theme": "sante",
+      "texte": "Les jeunes médecins devraient être tenus de s'installer là où il en manque.",
+      "pole": "a",
+      "tirable": true,
+      "compte": {
+        "participants": 3,
+        "pour": 2,
+        "contre": 1
+      },
+      "positions": [
+        {
+          "candidat": "aline-fictiva",
+          "position": "pour",
+          "mesure": {
+            "id": "sante-installation",
+            "theme": "sante",
+            "theme_libelle": "Santé",
+            "citation": "Les jeunes médecins exerceront leurs trois premières années dans un territoire qui en manque.",
+            "nature": "candidat",
+            "resume": null,
+            "source": {
+              "id": "aline-programme",
+              "titre": "Programme fictif d'Aline Fictiva",
+              "url": "https://aline-fictiva.exemple.invalid/programme.pdf",
+              "niveau": "candidat",
+              "publie_le": "2026-10-15",
+              "consulte_le": "2026-11-20"
+            },
+            "page": 9,
+            "ajoutee_le": "2026-11-20",
+            "entre_tours": false
+          }
+        },
+        {
+          "candidat": "bruno-demonstra",
+          "position": "contre",
+          "mesure": {
+            "id": "sante-aides",
+            "theme": "sante",
+            "theme_libelle": "Santé",
+            "citation": "Une prime de cinquante mille euros sera versée à chaque médecin qui s'installe à la campagne.",
+            "nature": "candidat",
+            "resume": null,
+            "source": {
+              "id": "bruno-programme",
+              "titre": "Programme fictif de Bruno Démonstra",
+              "url": "https://bruno-demonstra.exemple.invalid/programme.pdf",
+              "niveau": "candidat",
+              "publie_le": "2026-09-30",
+              "consulte_le": "2026-11-20"
+            },
+            "page": 8,
+            "ajoutee_le": "2026-11-20",
+            "entre_tours": false
+          }
+        },
+        {
+          "candidat": "carla-exemplia",
+          "position": "pour",
+          "mesure": {
+            "id": "sante-centres",
+            "theme": "sante",
+            "theme_libelle": "Santé",
+            "citation": "Chaque canton aura son centre de santé public, avec des médecins salariés.",
+            "nature": "candidat",
+            "resume": null,
+            "source": {
+              "id": "carla-programme",
+              "titre": "Programme fictif de Carla Exemplia",
+              "url": "https://carla-exemplia.exemple.invalid/programme.pdf",
+              "niveau": "candidat",
+              "publie_le": "2026-11-05",
+              "consulte_le": "2026-11-20"
+            },
+            "page": 7,
+            "ajoutee_le": "2026-11-20",
+            "entre_tours": false
+          }
+        }
+      ]
     },
     {
-      "question": "education-1",
-      "candidat": "aline-fictiva",
-      "option": "education-1-a",
-      "mesure_id": "educ-classes"
+      "id": "sante-002",
+      "theme": "sante",
+      "texte": "Le service public devrait employer davantage de médecins salariés.",
+      "pole": "a",
+      "tirable": true,
+      "compte": {
+        "participants": 3,
+        "pour": 2,
+        "contre": 1
+      },
+      "positions": [
+        {
+          "candidat": "aline-fictiva",
+          "position": "pour",
+          "mesure": {
+            "id": "sante-installation",
+            "theme": "sante",
+            "theme_libelle": "Santé",
+            "citation": "Les jeunes médecins exerceront leurs trois premières années dans un territoire qui en manque.",
+            "nature": "candidat",
+            "resume": null,
+            "source": {
+              "id": "aline-programme",
+              "titre": "Programme fictif d'Aline Fictiva",
+              "url": "https://aline-fictiva.exemple.invalid/programme.pdf",
+              "niveau": "candidat",
+              "publie_le": "2026-10-15",
+              "consulte_le": "2026-11-20"
+            },
+            "page": 9,
+            "ajoutee_le": "2026-11-20",
+            "entre_tours": false
+          }
+        },
+        {
+          "candidat": "bruno-demonstra",
+          "position": "contre",
+          "mesure": {
+            "id": "sante-aides",
+            "theme": "sante",
+            "theme_libelle": "Santé",
+            "citation": "Une prime de cinquante mille euros sera versée à chaque médecin qui s'installe à la campagne.",
+            "nature": "candidat",
+            "resume": null,
+            "source": {
+              "id": "bruno-programme",
+              "titre": "Programme fictif de Bruno Démonstra",
+              "url": "https://bruno-demonstra.exemple.invalid/programme.pdf",
+              "niveau": "candidat",
+              "publie_le": "2026-09-30",
+              "consulte_le": "2026-11-20"
+            },
+            "page": 8,
+            "ajoutee_le": "2026-11-20",
+            "entre_tours": false
+          }
+        },
+        {
+          "candidat": "carla-exemplia",
+          "position": "pour",
+          "mesure": {
+            "id": "sante-centres",
+            "theme": "sante",
+            "theme_libelle": "Santé",
+            "citation": "Chaque canton aura son centre de santé public, avec des médecins salariés.",
+            "nature": "candidat",
+            "resume": null,
+            "source": {
+              "id": "carla-programme",
+              "titre": "Programme fictif de Carla Exemplia",
+              "url": "https://carla-exemplia.exemple.invalid/programme.pdf",
+              "niveau": "candidat",
+              "publie_le": "2026-11-05",
+              "consulte_le": "2026-11-20"
+            },
+            "page": 7,
+            "ajoutee_le": "2026-11-20",
+            "entre_tours": false
+          }
+        }
+      ]
     },
     {
-      "question": "ecologie-1",
-      "candidat": "aline-fictiva",
-      "option": "ecologie-1-b",
-      "mesure_id": "ecolo-nucleaire"
+      "id": "sante-003",
+      "theme": "sante",
+      "texte": "Chaque territoire devrait disposer d'un centre de santé public.",
+      "pole": "a",
+      "tirable": true,
+      "compte": {
+        "participants": 3,
+        "pour": 2,
+        "contre": 1
+      },
+      "positions": [
+        {
+          "candidat": "aline-fictiva",
+          "position": "pour",
+          "mesure": {
+            "id": "sante-installation",
+            "theme": "sante",
+            "theme_libelle": "Santé",
+            "citation": "Les jeunes médecins exerceront leurs trois premières années dans un territoire qui en manque.",
+            "nature": "candidat",
+            "resume": null,
+            "source": {
+              "id": "aline-programme",
+              "titre": "Programme fictif d'Aline Fictiva",
+              "url": "https://aline-fictiva.exemple.invalid/programme.pdf",
+              "niveau": "candidat",
+              "publie_le": "2026-10-15",
+              "consulte_le": "2026-11-20"
+            },
+            "page": 9,
+            "ajoutee_le": "2026-11-20",
+            "entre_tours": false
+          }
+        },
+        {
+          "candidat": "bruno-demonstra",
+          "position": "contre",
+          "mesure": {
+            "id": "sante-aides",
+            "theme": "sante",
+            "theme_libelle": "Santé",
+            "citation": "Une prime de cinquante mille euros sera versée à chaque médecin qui s'installe à la campagne.",
+            "nature": "candidat",
+            "resume": null,
+            "source": {
+              "id": "bruno-programme",
+              "titre": "Programme fictif de Bruno Démonstra",
+              "url": "https://bruno-demonstra.exemple.invalid/programme.pdf",
+              "niveau": "candidat",
+              "publie_le": "2026-09-30",
+              "consulte_le": "2026-11-20"
+            },
+            "page": 8,
+            "ajoutee_le": "2026-11-20",
+            "entre_tours": false
+          }
+        },
+        {
+          "candidat": "carla-exemplia",
+          "position": "pour",
+          "mesure": {
+            "id": "sante-centres",
+            "theme": "sante",
+            "theme_libelle": "Santé",
+            "citation": "Chaque canton aura son centre de santé public, avec des médecins salariés.",
+            "nature": "candidat",
+            "resume": null,
+            "source": {
+              "id": "carla-programme",
+              "titre": "Programme fictif de Carla Exemplia",
+              "url": "https://carla-exemplia.exemple.invalid/programme.pdf",
+              "niveau": "candidat",
+              "publie_le": "2026-11-05",
+              "consulte_le": "2026-11-20"
+            },
+            "page": 7,
+            "ajoutee_le": "2026-11-20",
+            "entre_tours": false
+          }
+        }
+      ]
     },
     {
-      "question": "ecologie-1",
-      "candidat": "bruno-demonstra",
-      "option": "ecologie-1-a",
-      "mesure_id": "ecolo-nucleaire"
+      "id": "sante-004",
+      "theme": "sante",
+      "texte": "Des aides financières suffisent pour attirer les médecins dans les territoires qui en manquent.",
+      "pole": "b",
+      "tirable": false,
+      "compte": {
+        "participants": 3,
+        "pour": 1,
+        "contre": 2
+      },
+      "positions": []
     },
     {
-      "question": "ecologie-2",
-      "candidat": "gaston-fictorin",
-      "option": "ecologie-2-a",
-      "mesure_id": "ecolo-train"
+      "id": "education-001",
+      "theme": "education",
+      "texte": "Le nombre d'élèves par classe en primaire devrait être plafonné partout de la même façon.",
+      "pole": "a",
+      "tirable": false,
+      "compte": {
+        "participants": 3,
+        "pour": 1,
+        "contre": 0
+      },
+      "positions": []
     },
     {
-      "question": "immigration-1",
-      "candidat": "carla-exemplia",
-      "option": "immigration-1-a",
-      "mesure_id": "immigration-titres"
+      "id": "education-002",
+      "theme": "education",
+      "texte": "Chaque école devrait pouvoir organiser ses classes comme elle l'entend.",
+      "pole": "b",
+      "tirable": false,
+      "compte": {
+        "participants": 3,
+        "pour": 0,
+        "contre": 1
+      },
+      "positions": []
     },
     {
-      "question": "securite-1",
-      "candidat": "aline-fictiva",
-      "option": "securite-1-a",
-      "mesure_id": "securite-police"
+      "id": "education-003",
+      "theme": "education",
+      "texte": "Tous les enseignants devraient recevoir la même hausse de salaire.",
+      "pole": "a",
+      "tirable": false,
+      "compte": {
+        "participants": 3,
+        "pour": 0,
+        "contre": 0
+      },
+      "positions": []
     },
     {
-      "question": "logement-1",
-      "candidat": "bruno-demonstra",
-      "option": "logement-1-a",
-      "mesure_id": "logement-construction"
+      "id": "education-004",
+      "theme": "education",
+      "texte": "Une part du salaire des enseignants devrait dépendre des résultats de leurs élèves.",
+      "pole": "b",
+      "tirable": false,
+      "compte": {
+        "participants": 3,
+        "pour": 0,
+        "contre": 0
+      },
+      "positions": []
     },
     {
-      "question": "institutions-1",
-      "candidat": "carla-exemplia",
-      "option": "institutions-1-a",
-      "mesure_id": "institutions-referendum"
+      "id": "ecologie-001",
+      "theme": "ecologie",
+      "texte": "La France devrait construire de nouveaux réacteurs nucléaires.",
+      "pole": "b",
+      "tirable": false,
+      "compte": {
+        "participants": 3,
+        "pour": 1,
+        "contre": 1
+      },
+      "positions": []
     },
     {
-      "question": "europe-1",
-      "candidat": "aline-fictiva",
-      "option": "europe-1-a",
-      "mesure_id": "europe-defense"
+      "id": "ecologie-002",
+      "theme": "ecologie",
+      "texte": "La France devrait sortir progressivement du nucléaire.",
+      "pole": "a",
+      "tirable": false,
+      "compte": {
+        "participants": 3,
+        "pour": 1,
+        "contre": 1
+      },
+      "positions": []
+    },
+    {
+      "id": "ecologie-003",
+      "theme": "ecologie",
+      "texte": "Le prix du train devrait baisser fortement pour les jeunes.",
+      "pole": "a",
+      "tirable": false,
+      "compte": {
+        "participants": 3,
+        "pour": 0,
+        "contre": 0
+      },
+      "positions": []
+    },
+    {
+      "id": "immigration-001",
+      "theme": "immigration",
+      "texte": "Les demandes de titre de séjour devraient être examinées plus vite.",
+      "pole": "a",
+      "tirable": false,
+      "compte": {
+        "participants": 3,
+        "pour": 1,
+        "contre": 0
+      },
+      "positions": []
+    },
+    {
+      "id": "immigration-002",
+      "theme": "immigration",
+      "texte": "Les conditions d'obtention d'un titre de séjour devraient être plus strictes.",
+      "pole": "b",
+      "tirable": false,
+      "compte": {
+        "participants": 3,
+        "pour": 0,
+        "contre": 0
+      },
+      "positions": []
+    },
+    {
+      "id": "immigration-003",
+      "theme": "immigration",
+      "texte": "L'aide médicale de l'État devrait rester telle qu'elle est.",
+      "pole": "a",
+      "tirable": false,
+      "compte": {
+        "participants": 3,
+        "pour": 0,
+        "contre": 0
+      },
+      "positions": []
+    },
+    {
+      "id": "immigration-004",
+      "theme": "immigration",
+      "texte": "Les contrôles aux frontières devraient être renforcés.",
+      "pole": "b",
+      "tirable": false,
+      "compte": {
+        "participants": 3,
+        "pour": 0,
+        "contre": 0
+      },
+      "positions": []
+    },
+    {
+      "id": "securite-001",
+      "theme": "securite",
+      "texte": "Il faut recruter davantage de policiers et de gendarmes de proximité.",
+      "pole": "b",
+      "tirable": false,
+      "compte": {
+        "participants": 3,
+        "pour": 1,
+        "contre": 0
+      },
+      "positions": []
+    },
+    {
+      "id": "securite-002",
+      "theme": "securite",
+      "texte": "Les associations de prévention devraient recevoir plus de moyens.",
+      "pole": "a",
+      "tirable": false,
+      "compte": {
+        "participants": 3,
+        "pour": 0,
+        "contre": 0
+      },
+      "positions": []
+    },
+    {
+      "id": "securite-003",
+      "theme": "securite",
+      "texte": "Il faut construire de nouvelles places de prison.",
+      "pole": "b",
+      "tirable": false,
+      "compte": {
+        "participants": 3,
+        "pour": 0,
+        "contre": 0
+      },
+      "positions": []
+    },
+    {
+      "id": "securite-004",
+      "theme": "securite",
+      "texte": "La justice des mineurs devrait garder ses règles actuelles.",
+      "pole": "a",
+      "tirable": false,
+      "compte": {
+        "participants": 3,
+        "pour": 0,
+        "contre": 0
+      },
+      "positions": []
+    },
+    {
+      "id": "logement-001",
+      "theme": "logement",
+      "texte": "L'État devrait financer davantage de logements sociaux.",
+      "pole": "a",
+      "tirable": false,
+      "compte": {
+        "participants": 3,
+        "pour": 1,
+        "contre": 0
+      },
+      "positions": []
+    },
+    {
+      "id": "logement-002",
+      "theme": "logement",
+      "texte": "Les règles de construction devraient être allégées pour bâtir plus vite.",
+      "pole": "b",
+      "tirable": false,
+      "compte": {
+        "participants": 3,
+        "pour": 0,
+        "contre": 0
+      },
+      "positions": []
+    },
+    {
+      "id": "logement-003",
+      "theme": "logement",
+      "texte": "L'encadrement des loyers devrait s'étendre à toutes les grandes villes.",
+      "pole": "a",
+      "tirable": false,
+      "compte": {
+        "participants": 3,
+        "pour": 0,
+        "contre": 0
+      },
+      "positions": []
+    },
+    {
+      "id": "institutions-001",
+      "theme": "institutions",
+      "texte": "Les citoyens devraient pouvoir provoquer eux-mêmes un référendum.",
+      "pole": "a",
+      "tirable": false,
+      "compte": {
+        "participants": 3,
+        "pour": 1,
+        "contre": 0
+      },
+      "positions": []
+    },
+    {
+      "id": "institutions-002",
+      "theme": "institutions",
+      "texte": "Les députés devraient être élus à la proportionnelle.",
+      "pole": "a",
+      "tirable": false,
+      "compte": {
+        "participants": 3,
+        "pour": 0,
+        "contre": 0
+      },
+      "positions": []
+    },
+    {
+      "id": "institutions-003",
+      "theme": "institutions",
+      "texte": "Le mode d'élection actuel des députés devrait être conservé.",
+      "pole": "b",
+      "tirable": false,
+      "compte": {
+        "participants": 3,
+        "pour": 0,
+        "contre": 0
+      },
+      "positions": []
+    },
+    {
+      "id": "institutions-004",
+      "theme": "institutions",
+      "texte": "Des assemblées de citoyens tirés au sort devraient être consultées sur les grandes réformes.",
+      "pole": "a",
+      "tirable": false,
+      "compte": {
+        "participants": 3,
+        "pour": 0,
+        "contre": 0
+      },
+      "positions": []
+    },
+    {
+      "id": "europe-001",
+      "theme": "europe",
+      "texte": "L'Union européenne devrait avoir un budget commun pour la défense.",
+      "pole": "a",
+      "tirable": false,
+      "compte": {
+        "participants": 3,
+        "pour": 1,
+        "contre": 0
+      },
+      "positions": []
+    },
+    {
+      "id": "europe-002",
+      "theme": "europe",
+      "texte": "La défense devrait rester une affaire seulement nationale.",
+      "pole": "b",
+      "tirable": false,
+      "compte": {
+        "participants": 3,
+        "pour": 0,
+        "contre": 1
+      },
+      "positions": []
+    },
+    {
+      "id": "europe-003",
+      "theme": "europe",
+      "texte": "Le Conseil de l'Union devrait décider plus souvent à la majorité qualifiée.",
+      "pole": "a",
+      "tirable": false,
+      "compte": {
+        "participants": 3,
+        "pour": 0,
+        "contre": 0
+      },
+      "positions": []
+    },
+    {
+      "id": "europe-004",
+      "theme": "europe",
+      "texte": "Chaque pays devrait garder un droit de veto au Conseil de l'Union.",
+      "pole": "b",
+      "tirable": false,
+      "compte": {
+        "participants": 3,
+        "pour": 0,
+        "contre": 0
+      },
+      "positions": []
     }
   ]
 }

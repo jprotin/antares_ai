@@ -1,9 +1,10 @@
 // Présidentielle 2027, lot 1 (P27-U-01 à P27-U-08) : tirage au sort de l'ordre des
 // candidats (Fisher-Yates, générateur injectable, crypto.getRandomValues en production)
 // et ordre de la visite partagé. Propriétés vérifiées par boucles à graine fixe.
-// Lot 3 (P27-U-20 à P27-U-51) : proximité, barres à deux pôles, ordre des options et
-// mémoire du quiz dans le navigateur. Lot 4b (P27-U-60 à P27-U-62) : nouveautés de la
-// surveillance, lues pour le propriétaire seulement ; positions des votes réels.
+// Quiz dynamique : échelle d'accord, proximité, barres à deux pôles, tirage équilibré
+// dans la banque et mémoire du quiz dans le navigateur. Lot 4b (P27-U-60 à P27-U-62) :
+// nouveautés de la surveillance, lues pour le propriétaire seulement ; positions des
+// votes réels.
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import {
@@ -30,27 +31,40 @@ import {
   poleCounts,
   polesVisible,
   poleText,
+  type PoleCount,
 } from "@/features/presidentielle/poles";
 import {
-  AUCUNE,
+  accord,
   counted,
+  ECHELLE,
+  libelleReponse,
+  POSITION_VALEUR,
   proximity,
+  proximityByTheme,
   reportCandidates,
   SANS_AVIS,
   score,
+  SEUIL,
+  SEUIL_THEME,
   scoreText,
   sortByProximity,
+  valeur,
   type Score,
 } from "@/features/presidentielle/proximity";
 import {
   browserStorage,
   clearSave,
+  draw,
+  drawMore,
+  extendSave,
   newSave,
-  optionOrder,
+  PAR_THEME,
+  PLUS,
   QUIZ_KEY,
-  quizQuestions,
   readSave,
+  restantes,
   resumeSave,
+  themesIncomplets,
   writeSave,
   type QuizSave,
   type StorageLike,
@@ -65,13 +79,13 @@ import type {
   AskAnswer,
   AskBody,
   Candidat,
+  Mesure,
   Meta,
   Nouveautes,
+  QuizAxe,
   QuizData,
-  QuizOption,
-  QuizQuestion,
-  QuizTheme,
-  Rattachement,
+  QuizPosition,
+  QuizProposition,
   Theme,
 } from "@/features/presidentielle/types";
 import baseFixture from "../fixtures/api/presidentielle.json";
@@ -281,7 +295,7 @@ describe("libellés (labels.ts)", () => {
   });
 
   test("P27-U-76 : thèmes des fiches hors quiz, libellés servis, absents du quiz", () => {
-    // Sortie du routeur sur le jeu fictif : 10 thèmes de la grille, puis les 2 hors
+    // Sortie du routeur sur le jeu fictif : 10 thèmes de la banque, puis les 2 hors
     // quiz (sans axe) ; le quiz n'en connaît aucun, le rapport non plus
     const servis = baseFixture.themes as Theme[];
     expect(servis.map((t) => t.id).slice(-2)).toEqual([
@@ -302,16 +316,15 @@ describe("libellés (labels.ts)", () => {
     );
     const quiz = checkedQuiz(quizFixture as unknown as QuizData);
     const horsQuiz = new Set(["culture", "solidarites"]);
-    expect(quiz.themes.some((t) => horsQuiz.has(t.id))).toBe(false);
-    expect(
-      quizQuestions(quiz).some((q) => horsQuiz.has(q.id.split("-")[0] ?? "")),
-    ).toBe(false);
+    expect(quiz.axes.some((a) => horsQuiz.has(a.theme))).toBe(false);
+    expect(quiz.propositions.some((p) => horsQuiz.has(p.theme))).toBe(false);
     const counts = poleCounts(
-      quiz.themes,
-      quizQuestions(quiz).map((q) => q.id),
+      quiz.axes,
+      quiz.propositions,
+      quiz.propositions.map((p) => p.id),
       {},
     );
-    expect(counts.some((c) => horsQuiz.has(c.theme.id))).toBe(false);
+    expect(counts.some((c) => horsQuiz.has(c.axe.theme))).toBe(false);
   });
 });
 
@@ -491,496 +504,75 @@ describe("assistant (assistant.ts)", () => {
   });
 });
 
-// --- Lot 3 : quiz -------------------------------------------------------------------
+// --- Quiz dynamique : banque, tirage, échelle d'accord -------------------------------
 
-// Grille de test : q01 à q20 ; options <q>-x, <q>-y, <q>-z, puis « aucune », « sans avis »
-const Q = Array.from(
-  { length: 20 },
-  (_, i) => `q${String(i + 1).padStart(2, "0")}`,
-);
-const opt = (q: string, k: "x" | "y" | "z") => `${q}-${k}`;
-const link = (
-  question: string,
-  candidat: string,
-  option: string,
-): Rattachement => ({ question, candidat, option, mesure_id: "m" });
+const THEMES = [
+  "economie",
+  "travail",
+  "sante",
+  "education",
+  "ecologie",
+  "immigration",
+  "securite",
+  "logement",
+  "institutions",
+  "europe",
+];
 
-describe("proximité (proximity.ts)", () => {
-  // Exemple 1 : q01 à q16 répondues (q15 : « aucune »), q17 et q18 « sans avis », q19 et
-  // q20 sans réponse ; A a une position sur q01 à q15, q17, q18, q19 ; accord sur q01 à q09
-  function example1() {
-    const reponses: Record<string, string> = {};
-    Q.slice(0, 16).forEach((q, i) => {
-      reponses[q] = i < 9 ? opt(q, "x") : opt(q, "y");
-    });
-    reponses.q15 = AUCUNE;
-    reponses.q17 = SANS_AVIS;
-    reponses.q18 = SANS_AVIS;
-    const liens = [
-      ...Q.slice(0, 15).map((q) => link(q, "A", opt(q, "x"))),
-      ...["q17", "q18", "q19"].map((q) => link(q, "A", opt(q, "x"))),
-    ];
-    return { reponses, liens };
-  }
-
-  test("P27-U-20 : exemple 1, 60 %, sur 15 questions", () => {
-    const { reponses, liens } = example1();
-    const result = proximity(Q, reponses, liens, ["A"]).get("A") as Score;
-    expect(result).toEqual({
-      insuffisant: false,
-      pourcent: 60,
-      n: 15,
-      accords: 9,
-    });
-    expect(scoreText(result)).toBe("60 %, sur 15 questions");
-  });
-
-  test("P27-U-21 : exemple 2, données insuffisantes (6 questions), jamais 100 %", () => {
-    const reponses = Object.fromEntries(Q.map((q) => [q, opt(q, "x")]));
-    const liens = Q.slice(0, 6).map((q) => link(q, "B", opt(q, "x")));
-    const result = proximity(Q, reponses, liens, ["B"]).get("B") as Score;
-    expect(result).toEqual({ insuffisant: true, n: 6, accords: 6 });
-    expect(scoreText(result)).toBe("données insuffisantes (6 questions)");
-    expect(scoreText(result)).not.toContain("100");
-  });
-
-  test("P27-U-22 : exemple 3, « aucune » : désaccord pour A et C, B inchangé", () => {
-    const reponses: Record<string, string> = Object.fromEntries(
-      Q.map((q) => [q, opt(q, "x")]),
-    );
-    reponses.q16 = SANS_AVIS;
-    const liens = [
-      ...Q.map((q) => link(q, "A", opt(q, q === "q16" ? "y" : "x"))),
-      ...Q.slice(0, 12).map((q) => link(q, "B", opt(q, "x"))),
-      link("q16", "C", opt("q16", "z")),
-      ...Q.slice(0, 11).map((q) => link(q, "C", opt(q, "y"))),
-    ];
-    const before = proximity(Q, reponses, liens, ["A", "B", "C"]);
-    const after = proximity(Q, { ...reponses, q16: AUCUNE }, liens, [
-      "A",
-      "B",
-      "C",
-    ]);
-    for (const id of ["A", "C"]) {
-      expect(after.get(id)?.n).toBe((before.get(id)?.n ?? 0) + 1);
-      expect(after.get(id)?.accords).toBe(before.get(id)?.accords);
-    }
-    expect(after.get("B")).toEqual(before.get("B"));
-  });
-
-  test("P27-U-23 : exemple 4, « sans avis » retire la question pour tous", () => {
-    const reponses = Object.fromEntries(Q.map((q) => [q, opt(q, "x")]));
-    const liens = ["A", "B", "C"].flatMap((c, k) =>
-      Q.map((q, i) => link(q, c, opt(q, (i + k) % 3 ? "x" : "y"))),
-    );
-    const withSansAvis = proximity(Q, { ...reponses, q05: SANS_AVIS }, liens, [
-      "A",
-      "B",
-      "C",
-    ]);
-    const without = proximity(
-      Q.filter((q) => q !== "q05"),
-      reponses,
-      liens,
-      ["A", "B", "C"],
-    );
-    expect(withSansAvis).toEqual(without);
-  });
-
-  test("règle 4 : une question laissée sans réponse compte comme « sans avis »", () => {
-    const reponses = Object.fromEntries(Q.map((q) => [q, opt(q, "x")]));
-    const liens = Q.map((q) => link(q, "A", opt(q, "x")));
-    const { q07: _ignored, ...missing } = reponses;
-    expect(proximity(Q, missing, liens, ["A"])).toEqual(
-      proximity(Q, { ...reponses, q07: SANS_AVIS }, liens, ["A"]),
-    );
-    expect(counted(Q, missing)).toHaveLength(19);
-  });
-
-  test("rattachement en double : compté une fois", () => {
-    const reponses = { q01: opt("q01", "x") };
-    const liens = [
-      link("q01", "A", opt("q01", "x")),
-      link("q01", "A", opt("q01", "y")),
-    ];
-    expect(proximity(Q, reponses, liens, ["A"]).get("A")).toEqual({
-      insuffisant: true,
-      n: 1,
-      accords: 1,
-    });
-  });
-
-  test("P27-U-24 : seuil de 10 questions", () => {
-    expect(score(9, 9)).toEqual({ insuffisant: true, n: 9, accords: 9 });
-    expect(score(10, 10)).toEqual({
-      insuffisant: false,
-      pourcent: 100,
-      n: 10,
-      accords: 10,
-    });
-  });
-
-  test("P27-U-25 : zéro accord sur 12 questions : 0 %, pas « insuffisant »", () => {
-    const result = score(0, 12);
-    expect(result).toMatchObject({ insuffisant: false, pourcent: 0 });
-    expect(scoreText(result)).toBe("0 %, sur 12 questions");
-  });
-
-  test("P27-U-26 : aucune question : insuffisant, jamais NaN", () => {
-    const result = proximity(Q, {}, [], ["A"]).get("A") as Score;
-    expect(result).toEqual({ insuffisant: true, n: 0, accords: 0 });
-    expect(scoreText(result)).toBe("données insuffisantes (0 question)");
-    expect(scoreText(score(0, 1))).toBe("données insuffisantes (1 question)");
-  });
-
-  test("P27-U-27 : arrondi par Math.round", () => {
-    const pct = (accords: number, n: number) => {
-      const result = score(accords * 10, n * 10);
-      return result.insuffisant ? null : result.pourcent;
-    };
-    expect([pct(2, 3), pct(1, 3), pct(5, 8), pct(1, 8)]).toEqual([
-      67, 33, 63, 13,
-    ]);
-  });
-
-  const candidat = (
-    id: string,
-    statut: Candidat["statut"],
-    votes: Candidat["votes"] = [],
-  ) => ({ id, statut, votes }) as Candidat;
-
-  test("P27-U-28 : les votes réels ne changent rien", () => {
-    const { reponses, liens } = example1();
-    const sans = reportCandidates([candidat("A", "declare")], ["A"]);
-    const avec = reportCandidates(
-      [
-        candidat("A", "declare", [
-          {
-            id: "v1",
-            scrutin: "s",
-            date: "2025-01-01",
-            position: "pour",
-            theme: "economie",
-            source: null,
-          },
-        ]),
-      ],
-      ["A"],
-    );
-    const ids = (list: Candidat[]) => list.map((c) => c.id);
-    expect(proximity(Q, reponses, liens, ids(avec))).toEqual(
-      proximity(Q, reponses, liens, ids(sans)),
-    );
-  });
-
-  test("P27-U-29 : candidats retirés ou non qualifiés absents du rapport", () => {
-    const list = [
-      candidat("A", "declare"),
-      candidat("B", "retire"),
-      candidat("C", "officiel"),
-      candidat("D", "non_qualifie"),
-      candidat("E", "declare"),
-    ];
-    // E n'est pas dans la liste des participants envoyée par le routeur
-    expect(
-      reportCandidates(list, ["A", "B", "C", "D"]).map((c) => c.id),
-    ).toEqual(["A", "C"]);
-  });
-
-  test("P27-U-30 : question non éligible absente du quiz et du calcul", () => {
-    const question = (id: string, eligible: boolean): QuizQuestion => ({
-      id,
-      enonce: id,
-      statut: "validee",
-      options: [],
-      eligible,
-      couverture: { participants: 3, positions: 3, options_occupees: 2 },
-    });
-    const quiz = {
-      themes: [
-        {
-          id: "t",
-          libelle: "t",
-          axe: { pole_a: "a", pole_b: "b" },
-          questions: [question("q01", true), question("q02", false)],
-        },
-      ],
-    };
-    const asked = quizQuestions(quiz).map((q) => q.id);
-    expect(asked).toEqual(["q01"]);
-    const reponses = { q01: opt("q01", "x"), q02: opt("q02", "x") };
-    const liens = [
-      link("q01", "A", opt("q01", "x")),
-      link("q02", "A", opt("q02", "x")),
-    ];
-    expect(proximity(asked, reponses, liens, ["A"]).get("A")?.n).toBe(1);
-  });
-
-  // Grille aléatoire à graine fixe : réponses et positions de 4 candidats
-  function randomGrid(rng: Rng) {
-    const pick = <T>(items: readonly T[]) =>
-      items[indexBelow(items.length, rng)] as T;
-    const choices = ["x", "y", "z", AUCUNE, SANS_AVIS, "vide"] as const;
-    const reponses: Record<string, string> = {};
-    for (const q of Q) {
-      const choice = pick(choices);
-      if (choice === "vide") continue;
-      reponses[q] =
-        choice === AUCUNE || choice === SANS_AVIS ? choice : opt(q, choice);
-    }
-    const liens: Rattachement[] = [];
-    for (const c of ["A", "B", "C", "D"])
-      for (const q of Q) {
-        const k = pick(["x", "y", "z", null] as const);
-        if (k) liens.push(link(q, c, opt(q, k)));
-      }
-    return { reponses, liens };
-  }
-
-  test("P27-U-31 : symétrie sur 1 000 grilles", () => {
-    const rng = mulberry32(31);
-    for (let i = 0; i < 1_000; i += 1) {
-      const { reponses, liens } = randomGrid(rng);
-      const swapped = liens.map((r) => ({
-        ...r,
-        candidat:
-          r.candidat === "A" ? "B" : r.candidat === "B" ? "A" : r.candidat,
-      }));
-      const before = proximity(Q, reponses, liens, ["A", "B", "C", "D"]);
-      const after = proximity(Q, reponses, swapped, ["A", "B", "C", "D"]);
-      expect(after.get("A")).toEqual(before.get("B"));
-      expect(after.get("B")).toEqual(before.get("A"));
-      expect(after.get("C")).toEqual(before.get("C"));
-    }
-  });
-
-  test("P27-U-32 : l'ordre des questions et des candidats ne change aucun score", () => {
-    const rng = mulberry32(32);
-    for (let i = 0; i < 1_000; i += 1) {
-      const { reponses, liens } = randomGrid(rng);
-      const ids = ["A", "B", "C", "D"];
-      const before = proximity(Q, reponses, liens, ids);
-      const after = proximity(
-        shuffle(Q, rng),
-        reponses,
-        shuffle(liens, rng),
-        shuffle(ids, rng),
-      );
-      for (const id of ids) expect(after.get(id)).toEqual(before.get(id));
-    }
-  });
-
-  test("P27-U-33 : bornes du score sur 1 000 grilles", () => {
-    const rng = mulberry32(33);
-    for (let i = 0; i < 1_000; i += 1) {
-      const { reponses, liens } = randomGrid(rng);
-      const max = counted(Q, reponses).length;
-      for (const result of proximity(Q, reponses, liens, [
-        "A",
-        "B",
-        "C",
-        "D",
-      ]).values()) {
-        expect(result.n).toBeLessThanOrEqual(max);
-        expect(result.accords).toBeLessThanOrEqual(result.n);
-        if (!result.insuffisant) {
-          expect(result.pourcent).toBeGreaterThanOrEqual(0);
-          expect(result.pourcent).toBeLessThanOrEqual(100);
-        }
-      }
-    }
-  });
-
-  test("P27-U-34 : un « sans avis » ajouté ne change jamais les accords", () => {
-    const rng = mulberry32(34);
-    let checked = 0;
-    for (let i = 0; i < 1_000; i += 1) {
-      const { reponses, liens } = randomGrid(rng);
-      const before = proximity(Q, reponses, liens, ["A", "B", "C", "D"]);
-      for (const q of Q.filter((id) => reponses[id] === undefined)) {
-        const after = proximity(Q, { ...reponses, [q]: SANS_AVIS }, liens, [
-          "A",
-          "B",
-          "C",
-          "D",
-        ]);
-        expect(after).toEqual(before);
-        checked += 1;
-      }
-      // Une réponse remplacée par « sans avis » ne fait jamais monter les accords
-      const q = Q[indexBelow(Q.length, rng)] as string;
-      const after = proximity(Q, { ...reponses, [q]: SANS_AVIS }, liens, [
-        "A",
-        "B",
-        "C",
-        "D",
-      ]);
-      for (const [id, result] of after)
-        expect(result.accords).toBeLessThanOrEqual(
-          before.get(id)?.accords ?? 0,
-        );
-    }
-    expect(checked).toBeGreaterThan(1_000);
-  });
-
-  test("P27-U-35 : 20 questions et 12 candidats, médiane de 50 calculs sous 200 ms", () => {
-    const rng = mulberry32(35);
-    const ids = Array.from({ length: 12 }, (_, i) => `c${i}`);
-    const reponses = Object.fromEntries(Q.map((q) => [q, opt(q, "x")]));
-    const liens = ids.flatMap((c) =>
-      Q.map((q) => link(q, c, opt(q, indexBelow(2, rng) ? "x" : "y"))),
-    );
-    const times = Array.from({ length: 50 }, () => {
-      const start = performance.now();
-      proximity(Q, reponses, liens, ids);
-      return performance.now() - start;
-    }).sort((a, b) => a - b);
-    expect(times[25]).toBeLessThan(200);
-  });
-
-  test("P27-U-51 : tri par proximité, ex aequo dans l'ordre tiré, insuffisant en fin", () => {
-    const scores = new Map<string, Score>([
-      ["A", score(6, 10)],
-      ["B", score(3, 4)],
-      ["C", score(8, 10)],
-      ["D", score(6, 10)],
-      ["E", score(0, 0)],
-    ]);
-    expect(sortByProximity(["E", "D", "B", "A", "C"], scores)).toEqual([
-      "C",
-      "D",
-      "A",
-      "E",
-      "B",
-    ]);
-    // Ordre tiré d'origine intact
-    const drawn = ["A", "B"];
-    sortByProximity(drawn, scores);
-    expect(drawn).toEqual(["A", "B"]);
-    // Candidat sans score : en fin
-    expect(sortByProximity(["Z", "C"], scores)).toEqual(["C", "Z"]);
-  });
-});
-
-// Thème de test pour les barres : 2 questions, options vers A, B, mixte
-function axisTheme(id = "economie"): QuizTheme {
-  const options = (q: string): QuizOption[] => [
-    { id: `${q}-a`, libelle: "a", pole: "a", speciale: false },
-    { id: `${q}-b`, libelle: "b", pole: "b", speciale: false },
-    { id: `${q}-m`, libelle: "m", pole: "mixte", speciale: false },
-    {
-      id: AUCUNE,
-      libelle: "Aucune de ces propositions",
-      pole: null,
-      speciale: true,
-    },
-    { id: SANS_AVIS, libelle: "Sans avis", pole: null, speciale: true },
-  ];
-  const question = (q: string): QuizQuestion => ({
-    id: q,
-    enonce: q,
-    statut: "validee",
-    options: options(q),
-    eligible: true,
-    couverture: { participants: 3, positions: 3, options_occupees: 2 },
-  });
+function axe(theme: string): QuizAxe {
   return {
-    id,
-    libelle: id,
-    axe: { pole_a: "plus d'État", pole_b: "plus de marché" },
-    questions: [question(`${id}-1`), question(`${id}-2`)],
+    theme,
+    libelle: `Thème ${theme}`,
+    pole_a: `pôle A de ${theme}`,
+    pole_b: `pôle B de ${theme}`,
+    statut: "gelee",
   };
 }
 
-describe("barres à deux pôles (poles.ts)", () => {
-  test("P27-U-40 : décompte écrit vers A, vers B et mixte", () => {
-    const theme = axisTheme();
-    const [count] = poleCounts([theme], ["economie-1", "economie-2"], {
-      "economie-1": "economie-1-a",
-      "economie-2": "economie-2-m",
-    });
-    expect(count).toMatchObject({ a: 1, b: 0, mixte: 1, valeur: 75 });
-    expect(poleText(count as never)).toBe(
-      "1 vers plus d'État, 0 vers plus de marché, 1 mixte",
-    );
-    const [other] = poleCounts([theme], ["economie-1", "economie-2"], {
-      "economie-1": "economie-1-b",
-      "economie-2": "economie-2-b",
-    });
-    expect(other).toMatchObject({ a: 0, b: 2, mixte: 0, valeur: 0 });
-  });
+const MESURE: Mesure = {
+  id: "m",
+  theme: "economie",
+  citation: "Citation fictive.",
+  nature: "candidat",
+  resume: null,
+  source: null,
+  page: 3,
+  ajoutee_le: "2026-11-20",
+};
 
-  test("P27-U-41 : axes non gelés : barres masquées", () => {
-    expect(polesVisible({ axes_statut: "gelee", barres_visibles: true })).toBe(
-      true,
-    );
-    for (const axes_statut of ["brouillon", "validee", null] as const)
-      expect(polesVisible({ axes_statut, barres_visibles: true })).toBe(false);
-    expect(polesVisible({ axes_statut: "gelee", barres_visibles: false })).toBe(
-      false,
-    );
-  });
+function proposition(
+  id: string,
+  positions: Record<string, "pour" | "contre"> = {},
+  extra: Partial<QuizProposition> = {},
+): QuizProposition {
+  return {
+    id,
+    theme: id.replace(/-\d+$/, ""),
+    texte: `Proposition ${id}.`,
+    pole: "a",
+    explication: null,
+    exemples: null,
+    tirable: true,
+    compte: { participants: 3, pour: 0, contre: 0 },
+    positions: Object.entries(positions).map(([candidat, position]) => ({
+      candidat,
+      position,
+      mesure: MESURE,
+    })),
+    ...extra,
+  };
+}
 
-  test("P27-U-42 : « sans avis », « aucune » et questions non posées hors des pôles", () => {
-    const theme = axisTheme();
-    const [count] = poleCounts([theme], ["economie-1", "economie-2"], {
-      "economie-1": AUCUNE,
-      "economie-2": SANS_AVIS,
-    });
-    expect(count).toMatchObject({ a: 0, b: 0, mixte: 0, valeur: null });
-    // Question hors du quiz (non éligible) : sa réponse n'est pas comptée
-    const [partial] = poleCounts([theme], ["economie-2"], {
-      "economie-1": "economie-1-a",
-    });
-    expect(partial).toMatchObject({ a: 0, valeur: null });
-    // Option ordinaire sans pôle (donnée incomplète) : hors des pôles
-    const sansPole: QuizTheme = {
-      ...theme,
-      questions: theme.questions.map((q) => ({
-        ...q,
-        options: q.options.map((o) => ({ ...o, pole: null })),
-      })),
-    };
-    const [none] = poleCounts([sansPole], ["economie-1"], {
-      "economie-1": "economie-1-a",
-    });
-    expect(none).toMatchObject({ a: 0, b: 0, mixte: 0, valeur: null });
-  });
+// Banque de test : n propositions tirables par thème (<thème>-001 …) ; 8 par défaut,
+// le double du tirage (PAR_THEME)
+function bank(n = 8, themes = THEMES): QuizProposition[] {
+  return themes.flatMap((t) =>
+    Array.from({ length: n }, (_, i) =>
+      proposition(`${t}-${String(i + 1).padStart(3, "0")}`),
+    ),
+  );
+}
 
-  test("checkedQuiz : forme contrôlée, rattachements vers une option ordinaire seulement", () => {
-    const theme = axisTheme();
-    const quiz = quizData({
-      themes: [theme],
-      rattachements: [
-        link("economie-1", "A", "economie-1-a"),
-        link("economie-1", "B", "option-inconnue"),
-        link("economie-1", "C", AUCUNE),
-        link("question-inconnue", "A", "economie-1-a"),
-      ],
-    });
-    expect(checkedQuiz(quiz).rattachements).toEqual([
-      link("economie-1", "A", "economie-1-a"),
-    ]);
-    const broken = (patch: object) => () =>
-      checkedQuiz({ ...quiz, ...patch } as QuizData);
-    expect(broken({ themes: [{ ...theme, questions: undefined }] })).toThrow(
-      "illisible",
-    );
-    expect(broken({ themes: [{ ...theme, axe: undefined }] })).toThrow(
-      "illisible",
-    );
-    expect(
-      broken({
-        themes: [
-          { ...theme, questions: [{ ...theme.questions[0], options: null }] },
-        ],
-      }),
-    ).toThrow("illisible");
-    expect(broken({ rattachements: null })).toThrow("illisible");
-  });
-});
-
-// Stockage en mémoire (interface de localStorage), défaillances injectables
 function memoryStorage(fail: Partial<Record<keyof StorageLike, boolean>> = {}) {
   const data = new Map<string, string>();
   const storage: StorageLike & { data: Map<string, string> } = {
@@ -1009,77 +601,495 @@ function quizData(overrides: Partial<QuizData> = {}): QuizData {
     liste: "declares",
     phase: "declares",
     version: "base-1",
-    grille_version: "grille-1",
+    banque_version: "banque-1",
     axes_statut: "gelee",
     barres_visibles: true,
     gel: null,
     participants: ["A", "B"],
-    themes: [axisTheme("economie"), axisTheme("sante")],
-    rattachements: [],
+    regle_tirable: "deux-pour-un-contre",
+    axes: THEMES.map(axe),
+    propositions: bank(),
     ...overrides,
   };
 }
 
-describe("ordre et mémoire du quiz (quizStorage.ts)", () => {
-  test("P27-U-45 : « aucune » puis « sans avis » toujours en dernier (1 000 tirages)", () => {
-    const rng = mulberry32(45);
-    const options = axisTheme().questions[0]?.options as QuizOption[];
-    // Options spéciales placées au milieu de la grille d'entrée
-    const mixed = [
-      options[3],
-      options[0],
-      options[4],
-      options[1],
-      options[2],
-    ] as QuizOption[];
-    const firsts = new Set<string>();
-    for (let i = 0; i < 1_000; i += 1) {
-      const order = optionOrder(mixed, rng);
-      expect(order.slice(-2)).toEqual([AUCUNE, SANS_AVIS]);
-      expect([...order].sort()).toEqual(mixed.map((o) => o.id).sort());
-      firsts.add(order[0] as string);
-    }
-    // Les options ordinaires sont bien mélangées
-    expect(firsts.size).toBe(3);
+const ids = (n: number) =>
+  Array.from(
+    { length: n },
+    (_, i) => `economie-${String(i + 1).padStart(3, "0")}`,
+  );
+
+describe("échelle d'accord et proximité (proximity.ts)", () => {
+  test("échelle : quatre points et « sans avis » en dernier, valeurs de la spec", () => {
+    expect(ECHELLE.map((e) => [e.libelle, e.valeur])).toEqual([
+      ["D'accord", 2],
+      ["Plutôt d'accord", 1],
+      ["Plutôt pas d'accord", -1],
+      ["Pas d'accord", -2],
+      ["Sans avis", null],
+    ]);
+    expect(valeur("d-accord")).toBe(2);
+    expect(valeur(SANS_AVIS)).toBeNull();
+    expect(valeur(undefined)).toBeNull();
+    expect(valeur("inconnue")).toBeNull();
+    expect(libelleReponse(undefined)).toBe("sans réponse (comptée sans avis)");
   });
 
-  test("P27-U-46 : ordres gardés dans le stockage et repris à la réouverture", () => {
-    const storage = memoryStorage();
-    const quiz = quizData();
-    const first = newSave(quiz, mulberry32(46));
-    first.reponses["economie-1"] = "economie-1-b";
-    expect(writeSave(first, storage)).toBe(true);
-    const { save, notice } = resumeSave(readSave(storage), quiz, mulberry32(7));
-    expect(notice).toBeNull();
-    expect(save.ordre_questions).toEqual(first.ordre_questions);
-    expect(save.ordre_options).toEqual(first.ordre_options);
-    expect(save.reponses).toEqual({ "economie-1": "economie-1-b" });
-    // Sans quiz conservé : nouveau tirage, toutes les questions éligibles
-    const fresh = resumeSave(null, quiz, mulberry32(8));
-    expect(fresh.notice).toBeNull();
-    expect([...fresh.save.ordre_questions].sort()).toEqual([
-      "economie-1",
-      "economie-2",
-      "sante-1",
-      "sante-2",
+  test("accord = 1 - |u - c| / 4 : exemples de la page Méthode", () => {
+    const pour = POSITION_VALEUR.pour;
+    expect([2, 1, -1, -2].map((u) => accord(u, pour))).toEqual([
+      1, 0.75, 0.25, 0,
+    ]);
+    expect(
+      [2, 1, -1, -2].map((u) => accord(u, POSITION_VALEUR.contre)),
+    ).toEqual([0, 0.25, 0.75, 1]);
+  });
+
+  test("moyenne des accords : 81 % sur 12 propositions", () => {
+    const tirage = ids(12);
+    const reponses: Record<string, string> = {};
+    tirage.forEach((id, i) => {
+      reponses[id] = i < 9 ? "d-accord" : "plutot-pas-d-accord";
+    });
+    const propositions = tirage.map((id) => proposition(id, { A: "pour" }));
+    const result = proximity(tirage, reponses, propositions, ["A"]).get(
+      "A",
+    ) as Score;
+    // 9 × 1 + 3 × 0,25 = 9,75 ; 9,75 / 12 = 0,8125 -> 81 %
+    expect(result).toEqual({ insuffisant: false, pourcent: 81, n: 12 });
+    expect(scoreText(result)).toBe("81 %, sur 12 propositions");
+  });
+
+  test("sous 5 propositions : « position connue sur n propositions », jamais 100 %", () => {
+    const tirage = ids(4);
+    const reponses = Object.fromEntries(tirage.map((id) => [id, "d-accord"]));
+    const propositions = tirage.map((id) => proposition(id, { B: "pour" }));
+    const result = proximity(tirage, reponses, propositions, ["B"]).get(
+      "B",
+    ) as Score;
+    expect(result).toEqual({ insuffisant: true, n: 4 });
+    expect(scoreText(result)).toBe("position connue sur 4 propositions");
+    expect(scoreText(score(1, 1))).toBe("position connue sur 1 proposition");
+    expect(scoreText(score(0, 0))).toBe("aucune position connue");
+    // Seuil : 5 propositions, pourcentage toujours accompagné de leur nombre
+    expect(SEUIL).toBe(5);
+    expect(score(5, 5)).toEqual({ insuffisant: false, pourcent: 100, n: 5 });
+    expect(scoreText(score(5, 5))).toBe("100 %, sur 5 propositions");
+    expect(score(4, 4).insuffisant).toBe(true);
+  });
+
+  test("« sans avis » et sans réponse : proposition retirée pour tous", () => {
+    const tirage = ids(12);
+    const reponses: Record<string, string> = Object.fromEntries(
+      tirage.map((id) => [id, "pas-d-accord"]),
+    );
+    reponses[tirage[0] as string] = SANS_AVIS;
+    delete reponses[tirage[1] as string];
+    const propositions = tirage.map((id) =>
+      proposition(id, { A: "pour", B: "contre" }),
+    );
+    const scores = proximity(tirage, reponses, propositions, ["A", "B"]);
+    expect(scores.get("A")).toEqual({ insuffisant: false, pourcent: 0, n: 10 });
+    expect(scores.get("B")).toEqual({
+      insuffisant: false,
+      pourcent: 100,
+      n: 10,
+    });
+    expect(counted(tirage, reponses)).toHaveLength(10);
+  });
+
+  test("position inconnue : la proposition ne compte pas pour ce candidat", () => {
+    const tirage = ids(12);
+    const reponses = Object.fromEntries(tirage.map((id) => [id, "d-accord"]));
+    const propositions = tirage.map((id, i) =>
+      proposition(id, i < 4 ? { A: "pour", C: "contre" } : { A: "pour" }),
+    );
+    const scores = proximity(tirage, reponses, propositions, ["A", "C"]);
+    expect(scores.get("A")).toEqual({
+      insuffisant: false,
+      pourcent: 100,
+      n: 12,
+    });
+    expect(scores.get("C")).toEqual({ insuffisant: true, n: 4 });
+  });
+
+  test("proposition hors du tirage ou inconnue : jamais comptée ; doublons ignorés", () => {
+    const tirage = [...ids(10), "inconnue-001", "economie-001"];
+    const reponses = Object.fromEntries(
+      [...ids(12), "inconnue-001"].map((id) => [id, "d-accord"]),
+    );
+    const propositions = ids(12).map((id) => proposition(id, { A: "pour" }));
+    const doublee = proposition("economie-001", { A: "pour" });
+    doublee.positions.push({
+      candidat: "A",
+      position: "contre",
+      mesure: MESURE,
+    });
+    propositions[0] = doublee;
+    expect(proximity(tirage, reponses, propositions, ["A"]).get("A")).toEqual({
+      insuffisant: false,
+      pourcent: 100,
+      n: 10,
+    });
+  });
+
+  test("symétrie et bornes sur 1 000 tirages aléatoires", () => {
+    const rng = mulberry32(31);
+    const points = ECHELLE.map((e) => e.id);
+    for (let k = 0; k < 1_000; k += 1) {
+      const tirage = ids(20);
+      const reponses = Object.fromEntries(
+        tirage.map((id) => [id, points[rng() % points.length] as string]),
+      );
+      const sens = (n: number) => (n % 2 ? "pour" : "contre");
+      const propositions = tirage.map((id) =>
+        proposition(id, { A: sens(rng()), B: sens(rng()) }),
+      );
+      // Inverser toutes les réponses et toutes les positions : même score
+      const miroir = Object.fromEntries(
+        Object.entries(reponses).map(([id, r]) => [
+          id,
+          (
+            {
+              "d-accord": "pas-d-accord",
+              "pas-d-accord": "d-accord",
+              "plutot-d-accord": "plutot-pas-d-accord",
+              "plutot-pas-d-accord": "plutot-d-accord",
+            } as Record<string, string>
+          )[r] ?? r,
+        ]),
+      );
+      const inverses = propositions.map((p) => ({
+        ...p,
+        positions: p.positions.map((x) => ({
+          ...x,
+          position:
+            x.position === "pour" ? ("contre" as const) : ("pour" as const),
+        })),
+      }));
+      const a = proximity(tirage, reponses, propositions, ["A", "B"]);
+      const b = proximity(tirage, miroir, inverses, ["A", "B"]);
+      expect(b).toEqual(a);
+      for (const result of a.values())
+        if (!result.insuffisant) {
+          expect(result.pourcent).toBeGreaterThanOrEqual(0);
+          expect(result.pourcent).toBeLessThanOrEqual(100);
+        }
+    }
+  });
+
+  test("20 propositions et 12 candidats : médiane de 50 calculs sous 200 ms", () => {
+    const tirage = ids(20);
+    const candidats = Array.from({ length: 12 }, (_, i) => `c${i}`);
+    const reponses = Object.fromEntries(tirage.map((id) => [id, "d-accord"]));
+    const propositions = tirage.map((id) =>
+      proposition(id, Object.fromEntries(candidats.map((c) => [c, "pour"]))),
+    );
+    const durees = Array.from({ length: 50 }, () => {
+      const debut = performance.now();
+      proximity(tirage, reponses, propositions, candidats);
+      return performance.now() - debut;
+    }).sort((a, b) => a - b);
+    expect(durees[25]).toBeLessThan(200);
+  });
+
+  test("P27-U-29 : candidats retirés ou non qualifiés absents du rapport", () => {
+    const candidats = (baseFixture.candidats as unknown as Candidat[]).map(
+      (c) => c,
+    );
+    const rapport = reportCandidates(
+      candidats,
+      candidats.map((c) => c.id),
+    ).map((c) => c.id);
+    expect(rapport).not.toContain("gaston-fictorin");
+    expect(
+      reportCandidates(candidats, ["aline-fictiva"]).map((c) => c.id),
+    ).toEqual(["aline-fictiva"]);
+  });
+
+  test("P27-U-51 : tri par proximité, ex aequo dans l'ordre tiré, insuffisant en fin", () => {
+    const scores = new Map<string, Score>([
+      ["a", { insuffisant: true, n: 3 }],
+      ["b", { insuffisant: false, pourcent: 40, n: 12 }],
+      ["c", { insuffisant: false, pourcent: 80, n: 12 }],
+      ["d", { insuffisant: false, pourcent: 40, n: 15 }],
+    ]);
+    expect(sortByProximity(["a", "b", "c", "d"], scores)).toEqual([
+      "c",
+      "b",
+      "d",
+      "a",
     ]);
   });
+});
 
-  test("P27-U-47 : écrire, relire, effacer la clé antares.presidentielle.quiz", () => {
+describe("barres à deux pôles (poles.ts)", () => {
+  test("d'accord penche vers le pôle de la proposition, pas d'accord vers l'autre", () => {
+    const propositions = [
+      proposition("economie-001", {}, { pole: "a" }),
+      proposition("economie-002", {}, { pole: "a" }),
+      proposition("economie-003", {}, { pole: "b" }),
+      proposition("economie-004", {}, { pole: "b" }),
+      proposition("sante-001", {}, { pole: "a" }),
+    ];
+    const reponses = {
+      "economie-001": "d-accord",
+      "economie-002": "plutot-pas-d-accord",
+      "economie-003": "pas-d-accord",
+      "economie-004": SANS_AVIS,
+      "sante-001": "plutot-d-accord",
+    };
+    const tirage = propositions.map((p) => p.id);
+    const [economie, , sante] = poleCounts(
+      THEMES.map(axe),
+      propositions,
+      tirage,
+      reponses,
+    ) as PoleCount[];
+    expect(economie).toMatchObject({ a: 2, b: 1, valeur: 67 });
+    expect(poleText(economie as PoleCount)).toBe(
+      "2 vers pôle A de economie, 1 vers pôle B de economie",
+    );
+    expect(sante).toMatchObject({ a: 1, b: 0, valeur: 100 });
+  });
+
+  test("sans réponse placée : valeur null ; propositions hors tirage ignorées", () => {
+    const propositions = [proposition("travail-001")];
+    const counts = poleCounts(THEMES.map(axe), propositions, [], {
+      "travail-001": "d-accord",
+    });
+    expect(counts.every((c) => c.valeur === null)).toBe(true);
+    expect(counts).toHaveLength(10);
+  });
+
+  test("axes non gelés : barres masquées", () => {
+    expect(polesVisible({ axes_statut: "gelee", barres_visibles: true })).toBe(
+      true,
+    );
+    for (const statut of ["brouillon", "validee"] as const)
+      expect(
+        polesVisible({ axes_statut: statut, barres_visibles: false }),
+      ).toBe(false);
+    expect(
+      polesVisible({ axes_statut: "validee", barres_visibles: true }),
+    ).toBe(false);
+  });
+
+  test("checkedQuiz : forme contrôlée, positions mal formées écartées", () => {
+    const quiz = checkedQuiz(quizFixture as unknown as QuizData);
+    expect(quiz.axes).toHaveLength(10);
+    expect(quiz.propositions.length).toBeGreaterThan(0);
+    const doublee = proposition("economie-001", { A: "pour" });
+    doublee.positions.push(
+      { candidat: "A", position: "contre", mesure: MESURE },
+      {
+        candidat: "B",
+        position: "neutre",
+        mesure: MESURE,
+      } as unknown as QuizPosition,
+      {
+        candidat: "C",
+        position: "pour",
+        mesure: null,
+      } as unknown as QuizPosition,
+    );
+    const nettoye = checkedQuiz(quizData({ propositions: [doublee] }));
+    expect(nettoye.propositions[0]?.positions.map((p) => p.position)).toEqual([
+      "pour",
+    ]);
+    for (const casse of [
+      { axes: null },
+      { propositions: [{ ...doublee, pole: "mixte" }] },
+      { propositions: [{ ...doublee, tirable: "oui" }] },
+      { axes: [{ theme: 1 }] },
+    ])
+      expect(() =>
+        checkedQuiz(quizData(casse as unknown as Partial<QuizData>)),
+      ).toThrow("illisible");
+  });
+});
+
+describe("tirage et mémoire du quiz (quizStorage.ts)", () => {
+  test("tirage équilibré : 40 propositions, 4 par thème, regroupées par thème, sans doublon", () => {
+    const rng = mulberry32(20);
+    const quiz = quizData({
+      propositions: [
+        ...bank(),
+        proposition("economie-099", {}, { tirable: false }),
+      ],
+    });
+    for (let k = 0; k < 500; k += 1) {
+      const tirage = draw(quiz, rng);
+      expect(PAR_THEME).toBe(4);
+      expect(tirage).toHaveLength(40);
+      expect(new Set(tirage).size).toBe(40);
+      expect(tirage).not.toContain("economie-099");
+      const parTheme = new Map<string, number>();
+      for (const id of tirage) {
+        const theme = id.replace(/-\d+$/, "");
+        parTheme.set(theme, (parTheme.get(theme) ?? 0) + 1);
+      }
+      expect([...parTheme.values()]).toEqual(Array(10).fill(PAR_THEME));
+      // Thème par thème : les propositions d'un thème se suivent
+      const suites = tirage.filter(
+        (id, i) => i === 0 || id.split("-")[0] !== tirage[i - 1]?.split("-")[0],
+      );
+      expect(suites).toHaveLength(10);
+    }
+  });
+
+  test("tirage : chaque proposition d'un thème a sa chance, ordre aléatoire", () => {
+    const rng = mulberry32(7);
+    const vues = new Map<string, number>();
+    const premieres = new Set<string>();
+    for (let k = 0; k < 2_000; k += 1) {
+      const tirage = draw(quizData(), rng);
+      premieres.add((tirage[0] as string).replace(/-\d+$/, ""));
+      for (const id of tirage) vues.set(id, (vues.get(id) ?? 0) + 1);
+    }
+    // 8 propositions par thème, 4 tirées : chacune environ une fois sur deux
+    for (const n of vues.values()) {
+      expect(n).toBeGreaterThan(850);
+      expect(n).toBeLessThan(1_150);
+    }
+    expect(vues.size).toBe(80);
+    // L'ordre des thèmes est tiré au sort
+    expect(premieres.size).toBe(10);
+  });
+
+  test("thème qui manque : tirage complété dans les autres thèmes, indiqué", () => {
+    const propositions = [
+      ...bank(6, THEMES.slice(2)),
+      proposition("economie-001"),
+    ];
+    const quiz = quizData({ propositions });
+    expect(themesIncomplets(quiz)).toEqual(["economie", "travail"]);
+    const tirage = draw(quiz, mulberry32(3));
+    // 8 thèmes × 4 + 1, complété à 40 dans les thèmes qui en ont plus
+    expect(tirage).toHaveLength(40);
+    expect(tirage).toContain("economie-001");
+    expect(tirage.some((id) => id.startsWith("travail-"))).toBe(false);
+    // Banque trop petite : tout ce qui est tirable, sans plus
+    const petit = quizData({ propositions: bank(1, THEMES.slice(0, 3)) });
+    expect(draw(petit, mulberry32(3)).sort()).toEqual([
+      "economie-001",
+      "sante-001",
+      "travail-001",
+    ]);
+    expect(draw(quizData({ propositions: [] }))).toEqual([]);
+  });
+
+  test("tirage par crypto.getRandomValues par défaut, jamais Math.random", () => {
+    const random = vi.spyOn(Math, "random");
+    const crypto = vi.spyOn(globalThis.crypto, "getRandomValues");
+    draw(quizData());
+    expect(crypto).toHaveBeenCalled();
+    expect(random).not.toHaveBeenCalled();
+  });
+
+  test("10 propositions de plus : pas encore tirées, 1 par thème, ordre aléatoire", () => {
+    const rng = mulberry32(60);
+    const quiz = quizData();
+    for (let k = 0; k < 300; k += 1) {
+      const tirage = draw(quiz, rng);
+      expect(restantes(quiz, tirage)).toBe(40);
+      const ajout = drawMore(quiz, tirage, rng);
+      expect(ajout).toHaveLength(PLUS);
+      expect(new Set(ajout).size).toBe(PLUS);
+      expect(ajout.some((id) => tirage.includes(id))).toBe(false);
+      const themes = new Set(ajout.map((id) => id.replace(/-\d+$/, "")));
+      expect(themes.size).toBe(10);
+    }
+    // Ordre aléatoire : le premier ajouté n'est pas toujours du même thème
+    const premiers = new Set<string>();
+    for (let k = 0; k < 200; k += 1)
+      premiers.add((drawMore(quiz, [], rng)[0] as string).replace(/-\d+$/, ""));
+    expect(premiers.size).toBe(10);
+  });
+
+  test("10 propositions de plus : thème épuisé complété ailleurs, puis plus rien", () => {
+    const quiz = quizData({
+      propositions: [
+        ...bank(8, THEMES.slice(1)),
+        ...bank(4, ["economie"]),
+        proposition("economie-099", {}, { tirable: false }),
+      ],
+    });
+    const rng = mulberry32(61);
+    let tirage = draw(quiz, rng);
+    // economie : ses 4 tirables sont déjà tirées ; complément dans les autres thèmes
+    const ajout = drawMore(quiz, tirage, rng);
+    expect(ajout).toHaveLength(PLUS);
+    expect(ajout.some((id) => id.startsWith("economie-"))).toBe(false);
+    tirage = [...tirage, ...ajout];
+    expect(restantes(quiz, tirage)).toBe(76 - 50);
+    while (restantes(quiz, tirage) >= PLUS)
+      tirage = [...tirage, ...drawMore(quiz, tirage, rng)];
+    // Moins de 10 restantes : toutes, sans plus
+    const fin = drawMore(quiz, tirage, rng);
+    expect(fin).toHaveLength(6);
+    tirage = [...tirage, ...fin];
+    expect(new Set(tirage).size).toBe(76);
+    expect(tirage).not.toContain("economie-099");
+    expect(restantes(quiz, tirage)).toBe(0);
+    expect(drawMore(quiz, tirage, rng)).toEqual([]);
+  });
+
+  test("tirage prolongé : à la suite, réponses et date gardées ; rien à ajouter : inchangé", () => {
+    const quiz = quizData();
+    const save: QuizSave = {
+      ...newSave(quiz, mulberry32(62)),
+      termine_le: "2027-03-20",
+    };
+    save.reponses = { [save.tirage[0] as string]: "d-accord" };
+    const plus = extendSave(save, quiz, mulberry32(63));
+    expect(plus.tirage).toHaveLength(50);
+    expect(plus.tirage.slice(0, 40)).toEqual(save.tirage);
+    expect(plus.reponses).toEqual(save.reponses);
+    expect(plus.termine_le).toBe("2027-03-20");
+    expect(plus.base_version).toBe(save.base_version);
+    // Gardé et repris tel quel (même banque)
+    const storage = memoryStorage();
+    writeSave(plus, storage);
+    expect(resumeSave(readSave(storage), quiz).save).toEqual(plus);
+    let tout = plus;
+    for (const graine of [64, 65, 67])
+      tout = extendSave(tout, quiz, mulberry32(graine));
+    expect(tout.tirage).toHaveLength(80);
+    expect(extendSave(tout, quiz, mulberry32(66))).toBe(tout);
+  });
+
+  test("10 propositions de plus par crypto.getRandomValues, jamais Math.random", () => {
+    const random = vi.spyOn(Math, "random");
+    const crypto = vi.spyOn(globalThis.crypto, "getRandomValues");
+    drawMore(quizData(), []);
+    expect(crypto).toHaveBeenCalled();
+    expect(random).not.toHaveBeenCalled();
+  });
+
+  test("écrire, relire, effacer la clé antares.presidentielle.quiz", () => {
     const storage = memoryStorage();
     const save = newSave(quizData(), mulberry32(47));
-    writeSave({ ...save, termine_le: "2027-03-20" }, storage);
+    writeSave(
+      {
+        ...save,
+        reponses: { [save.tirage[0] as string]: "plutot-d-accord" },
+        termine_le: "2027-03-20",
+      },
+      storage,
+    );
     expect([...storage.data.keys()]).toEqual([QUIZ_KEY]);
     const back = readSave(storage) as QuizSave;
     expect(back.termine_le).toBe("2027-03-20");
+    expect(back.tirage).toEqual(save.tirage);
     expect(Object.keys(back).sort()).toEqual(
       [
+        "banque_version",
         "base_version",
-        "grille_version",
-        "ordre_options",
-        "ordre_questions",
+        "par_theme",
         "reponses",
         "termine_le",
+        "tirage",
       ].sort(),
     );
     expect(clearSave(storage)).toBe(true);
@@ -1087,7 +1097,7 @@ describe("ordre et mémoire du quiz (quizStorage.ts)", () => {
     expect(readSave(storage)).toBeNull();
   });
 
-  test("P27-U-48 : contenu illisible ou stockage qui lève : quiz en mémoire, sans plantage", () => {
+  test("contenu illisible ou stockage qui lève : quiz en mémoire, sans plantage", () => {
     const storage = memoryStorage();
     for (const raw of [
       "{",
@@ -1095,12 +1105,20 @@ describe("ordre et mémoire du quiz (quizStorage.ts)", () => {
       "[]",
       '"texte"',
       JSON.stringify({ base_version: 1 }),
-      JSON.stringify({
-        ...newSave(quizData()),
-        reponses: { q: 3 },
-      }),
-      JSON.stringify({ ...newSave(quizData()), ordre_options: { q: [1] } }),
+      JSON.stringify({ ...newSave(quizData()), reponses: { q: 3 } }),
+      JSON.stringify({ ...newSave(quizData()), reponses: { q: "peut-etre" } }),
+      JSON.stringify({ ...newSave(quizData()), tirage: [1] }),
       JSON.stringify({ ...newSave(quizData()), termine_le: 5 }),
+      JSON.stringify({ ...newSave(quizData()), par_theme: "4" }),
+      // Ancien format (grille fixe) : écarté
+      JSON.stringify({
+        base_version: "b",
+        grille_version: "g",
+        ordre_questions: [],
+        ordre_options: {},
+        reponses: {},
+        termine_le: null,
+      }),
     ]) {
       storage.data.set(QUIZ_KEY, raw);
       expect(readSave(storage)).toBeNull();
@@ -1116,7 +1134,6 @@ describe("ordre et mémoire du quiz (quizStorage.ts)", () => {
     expect(readSave(null)).toBeNull();
     expect(writeSave(newSave(quizData()), null)).toBe(false);
     expect(clearSave(null)).toBe(false);
-    // Quiz repris sans stockage : nouveau tirage en mémoire
     expect(resumeSave(readSave(broken), quizData()).notice).toBeNull();
   });
 
@@ -1139,77 +1156,173 @@ describe("ordre et mémoire du quiz (quizStorage.ts)", () => {
     expect(browserStorage()).toBeNull();
   });
 
-  test("P27-U-49 : base modifiée : « recalculer » proposé, réponses gardées", () => {
+  test("reprise : même tirage et mêmes réponses ; base modifiée : recalcul proposé", () => {
     const quiz = quizData();
-    const saved = {
+    const saved: QuizSave = {
       ...newSave(quiz, mulberry32(49)),
-      reponses: { "sante-2": "sante-2-a" },
+      termine_le: "2027-03-20",
     };
-    const { save, notice } = resumeSave(
-      saved,
-      quizData({ version: "base-2" }),
-      mulberry32(1),
-    );
-    expect(notice).toBe("base");
-    expect(save.reponses).toEqual({ "sante-2": "sante-2-a" });
-    expect(save.base_version).toBe("base-1");
+    saved.reponses = { [saved.tirage[3] as string]: "pas-d-accord" };
+    const same = resumeSave(saved, quiz, mulberry32(1));
+    expect(same.notice).toBeNull();
+    expect(same.save).toEqual(saved);
+    const base = resumeSave(saved, quizData({ version: "base-2" }));
+    expect(base.notice).toBe("base");
+    expect(base.save.reponses).toEqual(saved.reponses);
+    expect(base.save.tirage).toEqual(saved.tirage);
   });
 
-  test("P27-U-50 : grille modifiée : réponses écartées, avec un message", () => {
+  test("banque modifiée : nouveau tirage, réponses écartées, avec un message", () => {
     const quiz = quizData();
-    const saved = {
-      ...newSave(quiz, mulberry32(50)),
-      reponses: { "sante-2": "sante-2-a" },
-      termine_le: "2027-03-01",
-    };
+    const saved = newSave(quiz, mulberry32(50));
+    saved.reponses = { [saved.tirage[0] as string]: "d-accord" };
     const { save, notice } = resumeSave(
       saved,
-      quizData({ grille_version: "grille-2" }),
-      mulberry32(2),
+      quizData({ banque_version: "banque-2" }),
+      mulberry32(51),
     );
-    expect(notice).toBe("grille");
+    expect(notice).toBe("banque");
     expect(save.reponses).toEqual({});
-    expect(save.termine_le).toBeNull();
-    expect(save.grille_version).toBe("grille-2");
+    expect(save.banque_version).toBe("banque-2");
+    expect(save.tirage).toHaveLength(40);
+    expect(newSave(quizData({ banque_version: null })).banque_version).toBe("");
   });
 
-  test("reprise : questions devenues éligibles ajoutées, options changées retirées", () => {
+  test("reprise : proposition devenue non tirable retirée du tirage et des réponses", () => {
     const quiz = quizData();
-    const restreint = quizData({
-      themes: quiz.themes.map((t, i) => ({
-        ...t,
-        questions: t.questions.map((q) => ({ ...q, eligible: i === 0 })),
-      })),
+    const saved = newSave(quiz, mulberry32(52));
+    const [retiree, gardee] = saved.tirage as [string, string];
+    saved.reponses = { [retiree]: "d-accord", [gardee]: "pas-d-accord" };
+    const moins = quizData({
+      propositions: quiz.propositions.map((p) =>
+        p.id === retiree ? { ...p, tirable: false } : p,
+      ),
     });
-    const saved = {
-      ...newSave(restreint, mulberry32(3)),
-      reponses: {
-        "economie-1": "economie-1-a",
-        "economie-2": "option-disparue",
-      },
+    const { save } = resumeSave(saved, moins);
+    expect(save.tirage).toHaveLength(39);
+    expect(save.tirage).not.toContain(retiree);
+    expect(save.reponses).toEqual({ [gardee]: "pas-d-accord" });
+    // Plus rien de tirable dans l'ancien tirage : nouveau tirage
+    const vide = quizData({
+      propositions: quiz.propositions.map((p) =>
+        saved.tirage.includes(p.id) ? { ...p, tirable: false } : p,
+      ),
+    });
+    const repris = resumeSave(saved, vide, mulberry32(53)).save;
+    expect(repris.tirage).toHaveLength(40);
+    expect(repris.tirage.some((id) => saved.tirage.includes(id))).toBe(false);
+  });
+
+  test("ancien quiz à 2 par thème : nouveau tirage, réponses écartées, avec un message", () => {
+    const quiz = quizData();
+    const ancien = newSave(quiz, mulberry32(54));
+    const brut: Record<string, unknown> = {
+      ...ancien,
+      tirage: ancien.tirage.slice(0, 20),
+      reponses: { [ancien.tirage[0] as string]: "d-accord" },
     };
-    // Ordre d'options illisible pour une question : nouveau tirage
-    saved.ordre_options["economie-2"] = ["x"];
-    const { save } = resumeSave(saved, quiz, mulberry32(4));
-    expect(save.ordre_questions.slice(0, 2)).toEqual(saved.ordre_questions);
-    expect([...save.ordre_questions.slice(2)].sort()).toEqual([
-      "sante-1",
-      "sante-2",
-    ]);
-    expect(save.ordre_options["economie-1"]).toEqual(
-      saved.ordre_options["economie-1"],
+    // Sauvegarde d'avant le champ par_theme : lue comme 2 par thème
+    delete brut.par_theme;
+    const storage = memoryStorage();
+    storage.data.set(QUIZ_KEY, JSON.stringify(brut));
+    const lu = readSave(storage) as QuizSave;
+    expect(lu.par_theme).toBe(2);
+    const { save, notice } = resumeSave(lu, quiz, mulberry32(55));
+    expect(notice).toBe("format");
+    expect(save.reponses).toEqual({});
+    expect(save.tirage).toHaveLength(40);
+    expect(save.par_theme).toBe(PAR_THEME);
+  });
+
+  test("jeu fictif : seules les propositions tirables du routeur sont tirées", () => {
+    const quiz = checkedQuiz(quizFixture as unknown as QuizData);
+    const tirables = quiz.propositions
+      .filter((p) => p.tirable)
+      .map((p) => p.id);
+    expect(tirables.length).toBeGreaterThan(0);
+    const tirage = draw(quiz, mulberry32(9));
+    expect([...tirage].sort()).toEqual([...tirables].sort());
+    expect(themesIncomplets(quiz).length).toBeGreaterThan(0);
+  });
+});
+
+describe("rapport par thème et aide à la compréhension", () => {
+  test("proximité par thème : calcul limité au thème, seuil de 2 propositions", () => {
+    const propositions = [
+      proposition("economie-001", { A: "pour", B: "contre" }),
+      proposition("economie-002", { A: "pour" }),
+      proposition("sante-001", { A: "contre", B: "contre" }),
+    ];
+    const reponses = {
+      "economie-001": "d-accord",
+      "economie-002": "plutot-d-accord",
+      "sante-001": "d-accord",
+    };
+    const tirage = ["economie-001", "economie-002", "sante-001"];
+    const parTheme = proximityByTheme(
+      tirage,
+      reponses,
+      propositions,
+      ["A", "B"],
+      ["economie", "sante", "europe"],
     );
-    expect(save.ordre_options["economie-2"]?.slice(-2)).toEqual([
-      AUCUNE,
-      SANS_AVIS,
+    expect(SEUIL_THEME).toBe(2);
+    // A, économie : (1 + 0,75) / 2 = 88 % ; B : une seule position, sous le seuil
+    expect(parTheme.get("economie")?.get("A")).toEqual({
+      insuffisant: false,
+      pourcent: 88,
+      n: 2,
+    });
+    expect(parTheme.get("economie")?.get("B")).toEqual({
+      insuffisant: true,
+      n: 1,
+    });
+    expect(parTheme.get("sante")?.get("A")).toEqual({
+      insuffisant: true,
+      n: 1,
+    });
+    // Thème sans proposition tirée : aucune position connue
+    expect(parTheme.get("europe")?.get("A")).toEqual({
+      insuffisant: true,
+      n: 0,
+    });
+    // Le calcul global, lui, garde le seuil de 5
+    expect(proximity(tirage, reponses, propositions, ["A"]).get("A")).toEqual({
+      insuffisant: true,
+      n: 3,
+    });
+  });
+
+  test("explication et exemples : gardés s'ils sont bien formés, sinon null", () => {
+    const exemples = { partisans: "Un effet.", opposants: "Une objection." };
+    const quiz = checkedQuiz(
+      quizData({
+        propositions: [
+          proposition("economie-001", {}, { explication: "Texte.", exemples }),
+          proposition(
+            "economie-002",
+            {},
+            {
+              explication: "",
+              exemples: {
+                partisans: "Un effet.",
+              } as unknown as typeof exemples,
+            },
+          ),
+          // Routeur plus ancien : champs absents
+          {
+            ...proposition("economie-003"),
+            explication: undefined,
+            exemples: undefined,
+          } as unknown as QuizProposition,
+        ],
+      }),
+    );
+    expect(quiz.propositions.map((p) => [p.explication, p.exemples])).toEqual([
+      ["Texte.", exemples],
+      [null, null],
+      [null, null],
     ]);
-    expect(save.reponses).toEqual({ "economie-1": "economie-1-a" });
-    // Grille absente (quiz indisponible) : version vide
-    const sansGrille = quizData({ grille_version: null });
-    expect(newSave(sansGrille).grille_version).toBe("");
-    expect(
-      resumeSave(newSave(sansGrille), sansGrille, mulberry32(5)).notice,
-    ).toBeNull();
   });
 });
 

@@ -54,8 +54,8 @@
                    (cf. veille_journal.py).
 - /api/presidentielle : base « Présidentielle 2027 » en lecture seule (fiches, thèmes,
                    journal), /meta (partage, appel en cours, modèle de l'assistant,
-                   cible, erreurs de fichiers pour le propriétaire) et /quiz (grille,
-                   rattachements, éligibilité) ; extraction pour l'outil de saisie
+                   cible, erreurs de fichiers pour le propriétaire) et /quiz (axes,
+                   propositions tirables, positions) ; extraction pour l'outil de saisie
                    (POST /api/presidentielle/extraire, accès local seulement) ;
                    cf. presidentielle_api.py.
 - /healthz       : sonde de santé.

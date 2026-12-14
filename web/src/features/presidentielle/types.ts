@@ -29,7 +29,7 @@ export type LignePhare = {
 export type MesureForme = {
   id: string;
   theme: string;
-  // Libellé du thème (grille, sinon référence, sinon l'identifiant)
+  // Libellé du thème (banque, sinon référence, sinon l'identifiant)
   theme_libelle?: string;
   citation: string;
   source: Source | null;
@@ -82,13 +82,13 @@ export type Candidat = {
   relue_le: string | null;
 };
 
-// Thèmes de la grille, puis thèmes des fiches hors quiz (sans axe) ; grille absente ou
-// en défaut : thèmes déduits des mesures publiées, sans axe
+// Thèmes de la banque du quiz, puis thèmes des fiches hors quiz (sans axe) ; banque
+// absente ou en défaut : thèmes déduits des mesures publiées, sans axe
 export type Theme = {
   id: string;
   libelle: string;
   axe: { pole_a: string; pole_b: string } | null;
-  // Thème des fiches seulement : ni question, ni axe, ni rapport du quiz
+  // Thème des fiches seulement : ni proposition, ni axe, ni rapport du quiz
   hors_quiz?: boolean;
 };
 
@@ -167,50 +167,50 @@ export type AskBody = {
   appel_en_cours: boolean;
 };
 
-// GET /api/presidentielle/quiz (lot 3) : grille, éligibilité de chaque question et
-// rattachements (une option au plus par candidat et par question, par une mesure citée)
-export type QuizOption = {
-  id: string;
+// GET /api/presidentielle/quiz : banque de propositions générales (une phrase chacune),
+// approuvées ou non sur une échelle d'accord ; positions des candidats qui participent
+// (pour ou contre, justifiée par une mesure citée) ; `tirable` : règle anti-détection
+// (au moins 2 « pour » et 1 « contre » ; entre les tours, les 2 qualifiés s'opposent)
+export type QuizAxe = {
+  theme: string;
   libelle: string;
-  pole: "a" | "b" | "mixte" | null;
-  speciale: boolean;
+  pole_a: string;
+  pole_b: string;
+  statut: StatutAxes;
 };
 
-export type QuizQuestion = {
-  id: string;
-  enonce: string;
-  statut: "brouillon" | "validee";
-  options: QuizOption[];
-  eligible: boolean;
-  couverture: {
-    participants: number;
-    positions: number;
-    options_occupees: number;
-  };
-};
-
-export type QuizTheme = {
-  id: string;
-  libelle: string;
-  axe: { pole_a: string; pole_b: string };
-  questions: QuizQuestion[];
-};
-
-export type Rattachement = {
-  question: string;
+export type QuizPosition = {
   candidat: string;
-  option: string;
-  mesure_id: string;
+  position: "pour" | "contre";
+  // Forme publiée de la mesure qui justifie la position (citation, source, page)
+  mesure: Mesure;
+};
+
+export type QuizProposition = {
+  id: string;
+  theme: string;
+  texte: string;
+  // Être d'accord rapproche du pôle a ou b de l'axe du thème
+  pole: "a" | "b";
+  // Aide à la compréhension, affichée sous la proposition (null tant qu'absente)
+  explication: string | null;
+  // Deux situations concrètes, toujours en paire : effet attendu par les partisans,
+  // objection des opposants
+  exemples: { partisans: string; opposants: string } | null;
+  tirable: boolean;
+  compte: { participants: number; pour: number; contre: number };
+  positions: QuizPosition[];
 };
 
 export type QuizData = Entete & {
-  grille_version: string | null;
+  banque_version: string | null;
   axes_statut: StatutAxes | null;
   barres_visibles: boolean;
   gel: { le: string; empreinte: string } | null;
   participants: string[];
-  themes: QuizTheme[];
-  rattachements: Rattachement[];
+  regle_tirable: "deux-pour-un-contre" | "qualifies-opposes";
+  axes: QuizAxe[];
+  propositions: QuizProposition[];
 };
 
 // GET /api/presidentielle/nouveautes (lot 4b) : pages suivies modifiées depuis la

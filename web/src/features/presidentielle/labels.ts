@@ -41,8 +41,8 @@ export const ENTRE_TOURS = "Entre les deux tours";
 export const NO_HEADLINE = "Aucune ligne phare annoncée";
 export const NO_MEASURE = "Aucune mesure relue à ce jour";
 export const OTHER_MEASURES = "Autres mesures";
-// Même texte que le routeur (presidentielle_api.GRILLE_NON_PUBLIEE)
-export const NO_GRID = "La grille du quiz n'est pas encore publiée.";
+// Même texte que le routeur (presidentielle_api.BANQUE_NON_PUBLIEE)
+export const NO_BANQUE = "La banque du quiz n'est pas encore publiée.";
 
 // Libellé du thème d'une mesure : celui servi avec la mesure, sinon celui de la liste
 // des thèmes, sinon l'identifiant

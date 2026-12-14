@@ -1,0 +1,180 @@
+{
+  "$defs": {
+    "AxeBanque": {
+      "additionalProperties": false,
+      "description": "Axe d'un des 10 thèmes du quiz : deux pôles définis par écrit.",
+      "properties": {
+        "theme": {
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "title": "Theme",
+          "type": "string"
+        },
+        "libelle": {
+          "minLength": 1,
+          "title": "Libelle",
+          "type": "string"
+        },
+        "pole_a": {
+          "minLength": 1,
+          "title": "Pole A",
+          "type": "string"
+        },
+        "pole_b": {
+          "minLength": 1,
+          "title": "Pole B",
+          "type": "string"
+        },
+        "statut": {
+          "default": "brouillon",
+          "enum": ["brouillon", "validee", "gelee"],
+          "title": "Statut",
+          "type": "string"
+        },
+        "mots_cles": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Mots Cles",
+          "type": "array"
+        }
+      },
+      "required": ["theme", "libelle", "pole_a", "pole_b"],
+      "title": "AxeBanque",
+      "type": "object"
+    },
+    "Exemples": {
+      "additionalProperties": false,
+      "description": "Deux situations concrètes, toujours en paire (symétrie) : un effet attendu par\nceux qui soutiennent la proposition, une objection de ceux qui s'y opposent.",
+      "properties": {
+        "partisans": {
+          "maxLength": 300,
+          "minLength": 1,
+          "title": "Partisans",
+          "type": "string"
+        },
+        "opposants": {
+          "maxLength": 300,
+          "minLength": 1,
+          "title": "Opposants",
+          "type": "string"
+        }
+      },
+      "required": ["partisans", "opposants"],
+      "title": "Exemples",
+      "type": "object"
+    },
+    "Gel": {
+      "additionalProperties": false,
+      "properties": {
+        "le": {
+          "format": "date",
+          "title": "Le",
+          "type": "string"
+        },
+        "empreinte": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Empreinte",
+          "type": "string"
+        }
+      },
+      "required": ["le", "empreinte"],
+      "title": "Gel",
+      "type": "object"
+    },
+    "Proposition": {
+      "additionalProperties": false,
+      "description": "Proposition générale, approuvée ou non par l'échelle d'accord ; être d'accord\nrapproche du pôle `pole` de l'axe du thème. `explication` et `exemples` aident à la\ncomprendre (affichés sous la proposition), sans nom ni chiffre comme le texte.",
+      "properties": {
+        "id": {
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "theme": {
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "title": "Theme",
+          "type": "string"
+        },
+        "texte": {
+          "maxLength": 300,
+          "minLength": 1,
+          "title": "Texte",
+          "type": "string"
+        },
+        "pole": {
+          "enum": ["a", "b"],
+          "title": "Pole",
+          "type": "string"
+        },
+        "statut": {
+          "default": "brouillon",
+          "enum": ["brouillon", "validee"],
+          "title": "Statut",
+          "type": "string"
+        },
+        "explication": {
+          "anyOf": [
+            {
+              "maxLength": 400,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Explication"
+        },
+        "exemples": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Exemples"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": ["id", "theme", "texte", "pole"],
+      "title": "Proposition",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Banque de propositions du quiz : un axe par thème (10), propositions tirées au\nsort dans le navigateur (4 par thème) parmi celles qui sont tirables.",
+  "properties": {
+    "axes": {
+      "items": {
+        "$ref": "#/$defs/AxeBanque"
+      },
+      "title": "Axes",
+      "type": "array"
+    },
+    "propositions": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Proposition"
+      },
+      "title": "Propositions",
+      "type": "array"
+    },
+    "gel": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Gel"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    }
+  },
+  "required": ["axes"],
+  "title": "Banque",
+  "type": "object"
+}

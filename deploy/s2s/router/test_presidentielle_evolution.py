@@ -258,11 +258,11 @@ class Lecture(Base):
             }
         )
         self.ecrire("journal.yaml", journal)
-        rattachements = self.lire("quiz/rattachements.yaml")
-        rattachements["rattachements"] = [
-            r for r in rattachements["rattachements"] if r["mesure_id"] != mesure_id
+        positions = self.lire("quiz/positions.yaml")
+        positions["positions"] = [
+            p for p in positions["positions"] if p["mesure"] != mesure_id
         ]
-        self.ecrire("quiz/rattachements.yaml", rattachements)
+        self.ecrire("quiz/positions.yaml", positions)
         return data
 
     def test_retrait_pour_erreur_masque_le_texte_dans_toute_la_frise(self):
@@ -918,11 +918,9 @@ class Outil(tool_tests.Saisie):
         copies = {n: self.texte(f"historique/carla-exemplia/v{n}.yaml") for n in (1, 2)}
         self.brouillon_sans("sante-centres")
         self.modifier(
-            "quiz/rattachements.yaml",
+            "quiz/positions.yaml",
             lambda d: d.update(
-                rattachements=[
-                    r for r in d["rattachements"] if r["mesure_id"] != "sante-centres"
-                ]
+                positions=[p for p in d["positions"] if p["mesure"] != "sante-centres"]
             ),
         )
         code, out, err = self.lancer(

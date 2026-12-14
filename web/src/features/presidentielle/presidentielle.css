@@ -53,6 +53,27 @@
     font-style: italic;
   }
 
+  /* Lignes phares d'une carte : chaque ligne repérée par un filet, texte en avant,
+     source et niveau regroupés en petit dessous */
+  [data-rubrique="lignes-phares"] li {
+    padding-left: 0.75rem;
+    border-left: 2px solid var(--border);
+  }
+
+  [data-rubrique="lignes-phares"] li > span:first-child {
+    font-weight: 550;
+    line-height: 1.4;
+  }
+
+  [data-rubrique="lignes-phares"] .presidentielle-meta {
+    gap: 0.25rem 0.4rem;
+    font-size: 0.75rem;
+  }
+
+  [data-rubrique="lignes-phares"] .presidentielle-meta [data-slot="badge"] {
+    font-size: 0.7rem;
+  }
+
   .presidentielle-liste {
     display: grid;
     gap: 0.4rem;
@@ -124,6 +145,588 @@
 
     .presidentielle-axe__pole:first-child {
       text-align: left;
+    }
+  }
+}
+
+/* --- Quiz et rapport : lisibilité, teintes de thème, mouvement --------------------
+   Une teinte par thème du quiz (data-quiz-theme), jamais par candidat ni par parti ;
+   toujours accompagnée de l'icône et du libellé. Couleurs dérivées en oklch d'une seule
+   teinte (--quiz-hue), avec des variantes pour le thème sombre. */
+@layer components {
+  [data-quiz-theme] {
+    --quiz-hue: 260;
+    --quiz-chroma: 0.02;
+    --quiz-accent: oklch(0.55 0.13 var(--quiz-hue));
+    --quiz-soft: oklch(0.96 0.03 var(--quiz-hue));
+    --quiz-line: oklch(0.85 0.06 var(--quiz-hue));
+  }
+
+  [data-theme="dark"] [data-quiz-theme] {
+    --quiz-accent: oklch(0.78 0.12 var(--quiz-hue));
+    --quiz-soft: oklch(0.28 0.04 var(--quiz-hue));
+    --quiz-line: oklch(0.42 0.07 var(--quiz-hue));
+  }
+
+  [data-quiz-theme="economie"] {
+    --quiz-hue: 85;
+  }
+  [data-quiz-theme="travail"] {
+    --quiz-hue: 45;
+  }
+  [data-quiz-theme="sante"] {
+    --quiz-hue: 15;
+  }
+  [data-quiz-theme="education"] {
+    --quiz-hue: 300;
+  }
+  [data-quiz-theme="ecologie"] {
+    --quiz-hue: 150;
+  }
+  [data-quiz-theme="immigration"] {
+    --quiz-hue: 200;
+  }
+  [data-quiz-theme="securite"] {
+    --quiz-hue: 265;
+  }
+  [data-quiz-theme="logement"] {
+    --quiz-hue: 340;
+  }
+  [data-quiz-theme="institutions"] {
+    --quiz-hue: 115;
+  }
+  [data-quiz-theme="europe"] {
+    --quiz-hue: 235;
+  }
+
+  /* Bandeau du thème : icône géante en fond (couche lente), pastille et texte
+     (couche rapide) ; les deux couches entrent à des vitesses différentes */
+  .quiz-banner {
+    position: relative;
+    overflow: hidden;
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    gap: 0.75rem 1rem;
+    padding: 1.25rem 1.5rem;
+    border: 1px solid var(--quiz-line);
+    border-radius: var(--radius-xl);
+    background: linear-gradient(
+      120deg,
+      var(--quiz-soft),
+      color-mix(in oklch, var(--quiz-soft) 40%, var(--card))
+    );
+    view-transition-name: quiz-banner;
+  }
+
+  .quiz-banner__fond {
+    position: absolute;
+    right: -1.5rem;
+    top: 50%;
+    width: 9rem;
+    height: 9rem;
+    translate: 0 -50%;
+    color: var(--quiz-accent);
+    opacity: 0.12;
+    pointer-events: none;
+  }
+
+  .quiz-banner__fond svg {
+    width: 100%;
+    height: 100%;
+  }
+
+  .quiz-banner__icone {
+    display: grid;
+    place-items: center;
+    width: 3rem;
+    height: 3rem;
+    border-radius: 9999px;
+    background: var(--card);
+    color: var(--quiz-accent);
+    box-shadow: 0 0 0 1px var(--quiz-line);
+  }
+
+  .quiz-banner__icone svg {
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+
+  .quiz-banner__texte {
+    position: relative;
+    display: grid;
+    gap: 0.1rem;
+  }
+
+  .quiz-banner__etape,
+  .quiz-banner__rang {
+    font-size: 0.8rem;
+    color: var(--muted-foreground);
+  }
+
+  .quiz-banner__etape {
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    font-weight: 600;
+    color: var(--quiz-accent);
+  }
+
+  .quiz-banner__titre {
+    font-size: 1.35rem;
+    font-weight: 650;
+    line-height: 1.2;
+  }
+
+  .quiz-steps {
+    position: relative;
+    grid-column: 1 / -1;
+    display: flex;
+    gap: 0.3rem;
+  }
+
+  .quiz-steps__pas {
+    flex: 1;
+    height: 0.3rem;
+    border-radius: 9999px;
+    background: var(--muted);
+  }
+
+  .quiz-steps__pas[data-etat="fait"] {
+    background: var(--quiz-line);
+  }
+
+  .quiz-steps__pas[data-etat="courant"] {
+    background: var(--quiz-accent);
+  }
+
+  /* Carte de la proposition : texte grand, explication lisible, réponses en tuiles */
+  .quiz-card {
+    border-top: 3px solid var(--quiz-accent);
+  }
+
+  .quiz-texte {
+    font-size: clamp(1.2rem, 1rem + 0.9vw, 1.6rem);
+    font-weight: 600;
+    line-height: 1.35;
+    max-width: 44rem;
+    text-wrap: balance;
+    view-transition-name: quiz-texte;
+  }
+
+  .quiz-explication {
+    max-width: 44rem;
+    font-size: 0.975rem;
+    line-height: 1.6;
+    color: var(--muted-foreground);
+  }
+
+  .quiz-exemples {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+    gap: 0.75rem;
+  }
+
+  .quiz-exemple {
+    display: grid;
+    gap: 0.35rem;
+    padding: 0.85rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--muted);
+    line-height: 1.55;
+  }
+
+  .quiz-exemple__titre {
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted-foreground);
+  }
+
+  .quiz-options {
+    gap: 0.5rem;
+    view-transition-name: quiz-options;
+  }
+
+  .quiz-option {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    min-height: 3rem;
+    padding: 0.7rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    font-size: 1rem;
+    font-weight: 450;
+    cursor: pointer;
+    transition:
+      background-color 150ms,
+      border-color 150ms,
+      transform 150ms;
+  }
+
+  .quiz-option:hover {
+    background: var(--muted);
+  }
+
+  .quiz-option:has([data-state="checked"]) {
+    border-color: var(--quiz-accent);
+    background: var(--quiz-soft);
+    font-weight: 600;
+  }
+
+  .quiz-option:active {
+    transform: scale(0.99);
+  }
+
+  /* Rapport */
+  .rapport {
+    display: grid;
+    gap: 1.5rem;
+  }
+
+  .rapport-entete {
+    display: grid;
+    gap: 0.85rem;
+  }
+
+  .rapport-entete__titre {
+    font-size: clamp(1.5rem, 1.2rem + 1vw, 2rem);
+    font-weight: 700;
+    line-height: 1.15;
+    outline: none;
+  }
+
+  .rapport-chiffres {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+    gap: 0.75rem;
+  }
+
+  .rapport-chiffres > div {
+    padding: 0.85rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--card);
+  }
+
+  .rapport-chiffres dt {
+    font-size: 0.8rem;
+    color: var(--muted-foreground);
+  }
+
+  .rapport-chiffres dd {
+    font-size: 1.6rem;
+    font-weight: 700;
+    line-height: 1.2;
+  }
+
+  .rapport-chiffres dd span {
+    font-size: 0.9rem;
+    font-weight: 400;
+    color: var(--muted-foreground);
+  }
+
+  .rapport-titre {
+    font-size: 1.2rem;
+    font-weight: 650;
+  }
+
+  .rapport-liste {
+    display: grid;
+    gap: 0.65rem;
+  }
+
+  /* Ligne de classement : rang, nom, score ; jauge pleine largeur en dessous */
+  .rapport-ligne {
+    display: grid;
+    grid-template-columns: 1.75rem minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: 0.25rem 0.5rem;
+  }
+
+  .rapport-ligne__rang {
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    color: var(--muted-foreground);
+  }
+
+  .rapport-ligne__nom {
+    font-weight: 550;
+  }
+
+  .rapport-ligne__score {
+    font-size: 0.85rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--muted-foreground);
+    text-align: right;
+  }
+
+  .rapport-ligne[data-insuffisant] .rapport-ligne__nom {
+    font-weight: 400;
+    color: var(--muted-foreground);
+  }
+
+  .rapport-ligne__jauge {
+    grid-column: 2 / -1;
+    height: 0.5rem;
+  }
+
+  .rapport-themes {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+    gap: 1rem;
+  }
+
+  .rapport-theme {
+    border-top: 3px solid var(--quiz-accent);
+  }
+
+  .rapport-theme__icone {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 9999px;
+    background: var(--quiz-soft);
+    color: var(--quiz-accent);
+  }
+
+  .rapport-theme__icone svg {
+    width: 1.15rem;
+    height: 1.15rem;
+  }
+
+  .rapport-detail {
+    gap: 0.75rem;
+  }
+
+  .rapport-detail__theme {
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--quiz-accent);
+    border-radius: var(--radius-lg);
+    padding: 0 1rem;
+    background: var(--card);
+  }
+
+  .rapport-detail__declencheur {
+    font-size: 1rem;
+    padding-block: 0.85rem;
+  }
+
+  .rapport-question__texte {
+    font-size: 0.975rem;
+    font-weight: 550;
+    line-height: 1.45;
+  }
+
+  .rapport-camps {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+    gap: 1rem;
+  }
+
+  /* Colonnes « Pour » et « Contre » : contenu en haut, jamais étiré à la hauteur de
+     la colonne voisine */
+  .rapport-camps > div,
+  .rapport-camps ul,
+  .rapport-camps li {
+    align-content: start;
+  }
+
+  .rapport-camp__titre {
+    font-size: 0.8rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted-foreground);
+  }
+}
+
+/* Jauges teintées par le thème : couche des utilitaires, pour passer devant
+   bg-primary du composant Progress (sélecteur plus précis) */
+@layer utilities {
+  .rapport-theme [data-slot="progress-indicator"],
+  .quiz-card [data-slot="progress-indicator"] {
+    background: var(--quiz-accent);
+  }
+}
+
+/* --- Mouvement : seulement si le système ne demande pas moins d'animations --------- */
+@layer components {
+  @media (prefers-reduced-motion: no-preference) {
+    /* Arrivée sur une sous-page (Candidats, Assistant, Quiz, Méthode) : les blocs
+       entrent l'un après l'autre, de plus en plus loin (profondeur) */
+    .presidentielle > * {
+      animation: presidentielle-entree 500ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    }
+
+    .presidentielle > :nth-child(2) {
+      animation-delay: 60ms;
+    }
+
+    .presidentielle > :nth-child(3) {
+      animation-delay: 120ms;
+    }
+
+    .presidentielle > :nth-child(n + 4) {
+      animation-delay: 180ms;
+    }
+
+    @keyframes presidentielle-entree {
+      from {
+        opacity: 0;
+        translate: 0 1rem;
+      }
+    }
+
+    /* Entrée du bandeau à chaque changement de thème : le fond glisse plus loin et plus
+     lentement que le texte (profondeur) */
+    .quiz-banner {
+      animation: quiz-banner-in 450ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+
+    .quiz-banner__fond {
+      animation: quiz-parallax-lent 900ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+
+    .quiz-banner__texte {
+      animation: quiz-parallax-rapide 500ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+
+    @keyframes quiz-banner-in {
+      from {
+        opacity: 0;
+        transform: translateY(0.5rem) scale(0.985);
+      }
+    }
+
+    @keyframes quiz-parallax-lent {
+      from {
+        opacity: 0;
+        translate: 4rem -50%;
+        rotate: -12deg;
+      }
+    }
+
+    @keyframes quiz-parallax-rapide {
+      from {
+        opacity: 0;
+        translate: 1.25rem 0;
+      }
+    }
+
+    /* Changement de proposition (View Transitions) : trois couches, trois distances */
+    ::view-transition-old(quiz-texte),
+    ::view-transition-old(quiz-options),
+    ::view-transition-old(quiz-banner) {
+      animation: 220ms ease-in both quiz-sortie;
+    }
+
+    ::view-transition-new(quiz-texte) {
+      animation: 380ms cubic-bezier(0.2, 0.8, 0.2, 1) both quiz-entree-proche;
+    }
+
+    ::view-transition-new(quiz-options) {
+      animation: 480ms cubic-bezier(0.2, 0.8, 0.2, 1) 40ms both quiz-entree-loin;
+    }
+
+    ::view-transition-new(quiz-banner) {
+      animation: 300ms ease-out both quiz-fondu;
+    }
+
+    :root[data-quiz-sens="arriere"]::view-transition-old(quiz-texte),
+    :root[data-quiz-sens="arriere"]::view-transition-old(quiz-options) {
+      animation-name: quiz-sortie-arriere;
+    }
+
+    :root[data-quiz-sens="arriere"]::view-transition-new(quiz-texte) {
+      animation-name: quiz-entree-proche-arriere;
+    }
+
+    :root[data-quiz-sens="arriere"]::view-transition-new(quiz-options) {
+      animation-name: quiz-entree-loin-arriere;
+    }
+
+    @keyframes quiz-sortie {
+      to {
+        opacity: 0;
+        transform: translateX(-1.5rem);
+      }
+    }
+
+    @keyframes quiz-sortie-arriere {
+      to {
+        opacity: 0;
+        transform: translateX(1.5rem);
+      }
+    }
+
+    @keyframes quiz-entree-proche {
+      from {
+        opacity: 0;
+        transform: translateX(2rem);
+      }
+    }
+
+    @keyframes quiz-entree-loin {
+      from {
+        opacity: 0;
+        transform: translateX(4rem);
+      }
+    }
+
+    @keyframes quiz-entree-proche-arriere {
+      from {
+        opacity: 0;
+        transform: translateX(-2rem);
+      }
+    }
+
+    @keyframes quiz-entree-loin-arriere {
+      from {
+        opacity: 0;
+        transform: translateX(-4rem);
+      }
+    }
+
+    @keyframes quiz-fondu {
+      from {
+        opacity: 0;
+      }
+    }
+
+    /* Rapport : les blocs apparaissent au défilement, l'icône plus tard que la carte
+     (profondeur) ; navigateurs sans animation liée au défilement : rien ne bouge */
+    @supports (animation-timeline: view()) {
+      .rapport-bloc,
+      .rapport-theme,
+      .rapport-detail__theme {
+        animation: rapport-apparition linear both;
+        animation-timeline: view();
+        animation-range: entry 0% entry 60%;
+      }
+
+      .rapport-theme .rapport-theme__icone {
+        animation: rapport-icone linear both;
+        animation-timeline: view();
+        animation-range: entry 10% cover 35%;
+      }
+
+      @keyframes rapport-apparition {
+        from {
+          opacity: 0;
+          transform: translateY(1.5rem);
+        }
+      }
+
+      @keyframes rapport-icone {
+        from {
+          transform: translateY(0.75rem) scale(0.8);
+        }
+      }
     }
   }
 }

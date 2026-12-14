@@ -65,7 +65,7 @@ mesures:
     source_id: aline-programme
     page: 21
     ajoutee_le: 2026-11-20
-  # Thèmes des fiches hors quiz (ADR 0016) : ni question, ni rattachement
+  # Thèmes des fiches hors quiz (ADR 0016) : ni proposition, ni position
   - id: culture-musees
     theme: culture
     citation: Les musées nationaux seront gratuits le premier dimanche de chaque mois.

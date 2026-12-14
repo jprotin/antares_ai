@@ -1,5 +1,5 @@
 // Lectures de la base « Présidentielle 2027 » (routeur, lecture seule) : base publiée,
-// méta (partage, invité, cible), grille du quiz, nouveautés de la surveillance
+// méta (partage, invité, cible), banque du quiz, nouveautés de la surveillance
 // (propriétaire seulement) et évolution d'une fiche. Erreurs avec leur statut HTTP
 // (0 : serveur injoignable).
 import { detailMessage } from "@/lib/api";
@@ -14,6 +14,8 @@ import type {
   Meta,
   Nouveautes,
   QuizData,
+  QuizPosition,
+  QuizProposition,
   Signalement,
 } from "./types";
 
@@ -66,47 +68,77 @@ export function loadMeta(): Promise<Meta> {
   return read<Meta>("api/presidentielle/meta");
 }
 
-// Grille du quiz et rattachements : lue une fois à l'ouverture de la sous-page Quiz ;
-// les réponses ne partent jamais vers le serveur
-// Contrôle de forme jusqu'aux options ; rattachements gardés seulement s'ils visent une
-// option ordinaire de leur question (le calcul et le détail lisent les mêmes liens)
+// Banque du quiz : lue une fois à l'ouverture de la sous-page Quiz ; les réponses ne
+// partent jamais vers le serveur. Contrôle de forme des axes et des propositions ;
+// positions mal formées (sens inconnu, mesure sans citation) écartées : le calcul et le
+// détail lisent les mêmes positions
+const isString = (value: unknown): value is string => typeof value === "string";
+
+function wellFormedPosition(position: QuizPosition): boolean {
+  return (
+    !!position &&
+    isString(position.candidat) &&
+    (position.position === "pour" || position.position === "contre") &&
+    !!position.mesure &&
+    isString(position.mesure.id) &&
+    isString(position.mesure.citation)
+  );
+}
+
 export function checkedQuiz(answer: QuizData): QuizData {
   const wellFormed =
     answer &&
-    typeof answer.version === "string" &&
-    Array.isArray(answer.themes) &&
-    Array.isArray(answer.rattachements) &&
+    isString(answer.version) &&
+    Array.isArray(answer.axes) &&
+    Array.isArray(answer.propositions) &&
     Array.isArray(answer.participants) &&
-    answer.themes.every(
-      (t) =>
-        t &&
-        typeof t.axe?.pole_a === "string" &&
-        typeof t.axe?.pole_b === "string" &&
-        Array.isArray(t.questions) &&
-        t.questions.every(
-          (q) =>
-            q &&
-            typeof q.id === "string" &&
-            typeof q.enonce === "string" &&
-            Array.isArray(q.options) &&
-            q.options.every((o) => o && typeof o.id === "string"),
-        ),
+    answer.axes.every(
+      (a) =>
+        a &&
+        isString(a.theme) &&
+        isString(a.libelle) &&
+        isString(a.pole_a) &&
+        isString(a.pole_b),
+    ) &&
+    answer.propositions.every(
+      (p) =>
+        p &&
+        isString(p.id) &&
+        isString(p.theme) &&
+        isString(p.texte) &&
+        (p.pole === "a" || p.pole === "b") &&
+        typeof p.tirable === "boolean" &&
+        Array.isArray(p.positions),
     );
   if (!wellFormed)
     throw new PresidentielleApiError("réponse du routeur illisible", 502);
-  const ordinary = new Map(
-    answer.themes.flatMap((t) =>
-      t.questions.map((q) => [
-        q.id,
-        new Set(q.options.filter((o) => !o.speciale).map((o) => o.id)),
-      ]),
-    ),
-  );
   return {
     ...answer,
-    rattachements: answer.rattachements.filter(
-      (r) => r && ordinary.get(r.question)?.has(r.option),
-    ),
+    propositions: answer.propositions.map((p) => {
+      const seen = new Set<string>();
+      const exemples = p.exemples as QuizProposition["exemples"] | undefined;
+      return {
+        ...p,
+        // Aide facultative : absente, vide ou mal formée (routeur plus ancien), rien
+        explication:
+          isString(p.explication) && p.explication ? p.explication : null,
+        exemples:
+          exemples &&
+          isString(exemples.partisans) &&
+          isString(exemples.opposants) &&
+          exemples.partisans &&
+          exemples.opposants
+            ? { partisans: exemples.partisans, opposants: exemples.opposants }
+            : null,
+        // Une position au plus par candidat (contrôlé aussi par le schéma)
+        positions: p.positions.filter((position) => {
+          if (!wellFormedPosition(position) || seen.has(position.candidat))
+            return false;
+          seen.add(position.candidat);
+          return true;
+        }),
+      };
+    }),
   };
 }
 

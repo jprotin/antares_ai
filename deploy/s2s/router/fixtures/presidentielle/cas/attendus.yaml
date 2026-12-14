@@ -79,65 +79,65 @@ cas:
     cible: base.yaml
     erreur: claude/sonnet
     regle: liste blanche hors gemma4:e4b
-  - fichier: grille_2_options.yaml
-    cible: quiz/grille.yaml
-    erreur: 2 options
-    regle: question à deux options
-  - fichier: grille_6_options.yaml
-    cible: quiz/grille.yaml
-    erreur: 6 options
-    regle: question à six options
-  - fichier: grille_sans_avis_absent.yaml
-    cible: quiz/grille.yaml
-    erreur: sans-avis
-    regle: option « sans avis » absente
-  - fichier: grille_9_themes.yaml
-    cible: quiz/grille.yaml
-    erreur: 9 thèmes
-    regle: neuf thèmes
-    # Thèmes relus dans la grille en défaut : la mesure du thème retiré est signalée
+  - fichier: banque_9_axes.yaml
+    cible: quiz/banque.yaml
+    erreur: 9 axes
+    regle: neuf axes
+    # Thèmes relus dans la banque en défaut : la mesure du thème retiré est signalée
     ignorer:
       - candidats/
-  - fichier: grille_theme_3_questions.yaml
-    cible: quiz/grille.yaml
-    erreur: 3 questions
-    regle: thème à trois questions
-  - fichier: grille_nom_candidat.yaml
-    cible: quiz/grille.yaml
+  - fichier: banque_identifiant_proposition.yaml
+    cible: quiz/banque.yaml
+    erreur: <thème>-<nnn>
+    regle: identifiant de proposition hors format
+  - fichier: banque_pole_mixte.yaml
+    cible: quiz/banque.yaml
+    erreur: pole
+    regle: pôle de proposition « mixte »
+  - fichier: banque_nom_candidat.yaml
+    cible: quiz/banque.yaml
     erreur: nom de candidat ou de parti interdit
-    regle: nom de candidat dans un énoncé
-  - fichier: grille_nom_parti.yaml
-    cible: quiz/grille.yaml
+    regle: nom de candidat dans une proposition
+  - fichier: banque_nom_parti.yaml
+    cible: quiz/banque.yaml
     erreur: nom de candidat ou de parti interdit
-    regle: nom de parti dans une option
-  - fichier: grille_gelee_modifiee.yaml
-    cible: quiz/grille.yaml
+    regle: nom de parti dans un pôle
+  - fichier: banque_chiffre.yaml
+    cible: quiz/banque.yaml
+    erreur: chiffre interdit
+    regle: chiffre dans une proposition
+  - fichier: banque_exemple_chiffre.yaml
+    cible: quiz/banque.yaml
+    erreur: chiffre interdit
+    regle: chiffre dans un exemple d'une proposition
+  - fichier: banque_explication_nom.yaml
+    cible: quiz/banque.yaml
+    erreur: nom de candidat ou de parti interdit
+    regle: nom de candidat dans l'explication d'une proposition
+  - fichier: banque_gelee_modifiee.yaml
+    cible: quiz/banque.yaml
     erreur: sans ligne de correction
-    regle: énoncé modifié après le gel, sans correction au journal
-  - fichier: grille_axes_statut_inconnu.yaml
-    cible: quiz/grille.yaml
-    erreur: axes_statut
-    regle: statut des axes inconnu
-  - fichier: rattachement_deux_options.yaml
-    cible: quiz/rattachements.yaml
-    erreur: deux options
-    regle: deux options pour un candidat sur une question
-  - fichier: rattachement_mesure_autre_candidat.yaml
-    cible: quiz/rattachements.yaml
+    regle: proposition modifiée après le gel, sans correction au journal
+  - fichier: banque_axe_statut_inconnu.yaml
+    cible: quiz/banque.yaml
+    erreur: statut
+    regle: statut d'axe inconnu
+  - fichier: position_deux_fois.yaml
+    cible: quiz/positions.yaml
+    erreur: deux positions
+    regle: deux positions d'un candidat sur une proposition
+  - fichier: position_mesure_autre_candidat.yaml
+    cible: quiz/positions.yaml
     erreur: absente de la fiche
     regle: mesure d'un autre candidat
-  - fichier: rattachement_mesure_autre_theme.yaml
-    cible: quiz/rattachements.yaml
-    erreur: du thème economie
-    regle: mesure d'un autre thème
-  - fichier: rattachement_mesure_inconnue.yaml
-    cible: quiz/rattachements.yaml
+  - fichier: position_mesure_inconnue.yaml
+    cible: quiz/positions.yaml
     erreur: mesure-inconnue
-    regle: mesure_id inconnu
-  - fichier: rattachement_option_speciale.yaml
-    cible: quiz/rattachements.yaml
-    erreur: option « sans-avis » invalide
-    regle: rattachement à « sans avis »
+    regle: mesure inconnue
+  - fichier: position_sens_inconnu.yaml
+    cible: quiz/positions.yaml
+    erreur: position
+    regle: position ni pour ni contre
   - fichier: fiche_cle_non_hashable.txt
     cible: candidats/bruno-demonstra.yaml
     erreur: clé non hashable
@@ -146,6 +146,6 @@ cas:
     cible: journal.yaml
     erreur: structure refusée
     regle: YAML piégé, 5 000 crochets imbriqués
-    # Sans journal lisible, le gel de la grille n'est plus vérifiable
+    # Sans journal lisible, le gel de la banque n'est plus vérifiable
     ignorer:
-      - quiz/grille.yaml
+      - quiz/banque.yaml
