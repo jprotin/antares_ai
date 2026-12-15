@@ -337,7 +337,12 @@ export class CallEngine {
       const line = this.state.lines.find((l) => l.id === lineId);
       // Appel : le moteur vocal a retiré le Markdown de la transcription (titres,
       // tableaux, retours à la ligne) ; la réponse dite en entier reprend le texte écrit
-      if (!written && line && turn.text && saidInFull(line.text, turn.text))
+      if (
+        !written &&
+        line &&
+        turn.text &&
+        saidInFull(line.text, turn.said || turn.text)
+      )
         patchLine(lineId, { text: turn.text, rich: true });
       if (written && turn.sources.length && line?.rich)
         patchLine(lineId, {

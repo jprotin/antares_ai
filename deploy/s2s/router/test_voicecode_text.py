@@ -45,7 +45,9 @@ class ShownText(unittest.TestCase):
         received = []
         # Morceaux coupés au milieu des délimiteurs
         pieces = [ANSWER[i : i + 7] for i in range(0, len(ANSWER), 7)]
-        spoken = asyncio.run(drain(sse(pieces), lambda b, t: received.append((b, t))))
+        spoken = asyncio.run(
+            drain(sse(pieces), lambda b, t, _s: received.append((b, t)))
+        )
         self.assertEqual(len(received), 1)
         blocks, shown = received[0]
         self.assertEqual(blocks, [{"lang": "bash", "code": "ls -l"}])
@@ -63,17 +65,40 @@ class ShownText(unittest.TestCase):
                     "claude:sonnet",
                     [],
                     on_done=lambda s: None,
-                    on_blocks=lambda b, t: received.append((b, t)),
+                    on_blocks=lambda b, t, _s: received.append((b, t)),
                 ):
                     pass
 
         asyncio.run(run())
         self.assertEqual(received, [([{"lang": "bash", "code": "ls -l"}], SHOWN)])
 
+    def test_bloc_markdown_affiche_a_sa_place(self):
+        answer = (
+            "Voici le tableau.\n\n```markdown\n| A | B |\n|---|---|\n| 1 | 2 |\n```\n\n"
+            "Puis du code :\n```bash\nls\n```\nFin."
+        )
+        received = []
+        pieces = [answer[i : i + 5] for i in range(0, len(answer), 5)]
+        spoken = asyncio.run(
+            drain(sse(pieces), lambda b, t, s: received.append((b, t, s)))
+        )
+        blocks, shown, said = received[0]
+        self.assertEqual(said, spoken)
+        self.assertEqual(blocks, [{"lang": "bash", "code": "ls"}])
+        self.assertIn("| A | B |\n|---|---|\n| 1 | 2 |", shown)
+        self.assertNotIn("```", shown)
+        # Ordre gardé : phrase, tableau, phrase, (code à part), fin
+        self.assertLess(shown.index("Voici"), shown.index("| A |"))
+        self.assertLess(shown.index("| A |"), shown.index("Puis du code"))
+        self.assertTrue(shown.rstrip().endswith("Fin."))
+        # Ni le tableau ni le code ne sont dits
+        self.assertNotIn("|", spoken)
+        self.assertNotIn("ls", spoken.replace("Fin.", ""))
+
     def test_reponse_sans_markdown_inchangee(self):
         received = []
         asyncio.run(
-            drain(sse(["Bonjour. ", "Ça va ?"]), lambda b, t: received.append(t))
+            drain(sse(["Bonjour. ", "Ça va ?"]), lambda b, t, _s: received.append(t))
         )
         self.assertEqual(received, ["Bonjour. Ça va ?"])
 

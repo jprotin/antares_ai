@@ -156,7 +156,7 @@ test.describe("appel, demi-duplex et écrit pendant l'appel @mock @appel @lot3",
     "Comparaison Paris est plus grand. | Ville | Habitants | |---|---| " +
     "| Paris | 2,1 M | | Lyon | 0,5 M |";
 
-  async function markdownReply(page: Page) {
+  async function markdownReply(page: Page, extra: object = {}) {
     await new MockApi(page)
       .on(/^GET \/api\/turn\/last$/, (route) =>
         route.fulfill({
@@ -165,13 +165,14 @@ test.describe("appel, demi-duplex et écrit pendant l'appel @mock @appel @lot3",
             projects: [],
             sources: [],
             text: MARKDOWN,
+            ...extra,
           },
         }),
       )
       .install();
   }
 
-  for (const { id, title, transcript, rendered } of [
+  for (const { id, title, transcript, rendered, extra } of [
     {
       id: "EC-4d",
       title: "réponse d'appel dite en entier, Markdown du modèle mis en forme",
@@ -184,9 +185,17 @@ test.describe("appel, demi-duplex et écrit pendant l'appel @mock @appel @lot3",
       transcript: "Comparaison Paris est plus grand.",
       rendered: false,
     },
+    {
+      // Tableau rangé par le modèle dans un bloc ```markdown : pas dit, mais affiché
+      id: "EC-4f",
+      title: "tableau d'un bloc Markdown non dit, affiché dans la réponse",
+      transcript: "Comparaison Paris est plus grand.",
+      rendered: true,
+      extra: { said: "Comparaison\n\nParis est plus grand.\n\n" },
+    },
   ])
     test(`${id} : ${title}`, async ({ page, ui }) => {
-      await markdownReply(page);
+      await markdownReply(page, extra);
       const realtime = await new RealtimeMock(page).install();
       await ui.goto();
       await ui.startCall();

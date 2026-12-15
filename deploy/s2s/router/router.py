@@ -1363,8 +1363,10 @@ last_turn: dict = {
     # Blocs de code retirés de la voix, affichés sous la réponse (cf. voicecode)
     "code": [],
     # Réponse vocale telle qu'écrite par le modèle (Markdown, sans les blocs de code) :
-    # le moteur vocal retire le Markdown de la transcription, l'interface affiche celle-ci
+    # le moteur vocal retire le Markdown de la transcription, l'interface affiche celle-ci.
+    # `said` : partie envoyée à la voix, comparée à la transcription (réponse coupée ?)
     "text": "",
+    "said": "",
     # Documents joints lus ou écartés (trop longs pour la voix, image avec Claude)
     "documents": [],
     "skipped": [],
@@ -1383,9 +1385,10 @@ last_turn: dict = {
 last_voice: dict = {"at": 0.0}
 
 
-def keep_code(blocks: list[dict], text: str = "") -> None:
+def keep_code(blocks: list[dict], text: str = "", said: str = "") -> None:
     last_turn["code"] = blocks
     last_turn["text"] = text
+    last_turn["said"] = said
 
 
 async def prepare(
@@ -1472,6 +1475,7 @@ async def prepare(
         ),
         notice=notice,
         text="",
+        said="",
         at=time.time(),
         veille=from_veille,
         agent=agent.name if agent else None,

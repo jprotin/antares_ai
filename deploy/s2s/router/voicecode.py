@@ -14,6 +14,9 @@ from collections import OrderedDict
 from collections.abc import AsyncIterator, Callable
 
 FENCE = "```"
+# Bloc de Markdown (tableau, liste) : le modèle y range ce qu'il veut montrer sans le
+# dire ; hors de la voix comme le code, mais affiché à sa place dans la réponse
+MARKDOWN_LANGS = {"markdown", "md"}
 # Réponses vocales récentes : texte prononcé -> texte complet (avec le code)
 MEMORY_SIZE = 64
 _spoken_to_full: OrderedDict[str, str] = OrderedDict()
@@ -70,16 +73,16 @@ class FenceFilter:
 
     def _close(self) -> None:
         code = self._code.strip("\n")
-        if code.strip():
+        if code.strip() and self._lang in MARKDOWN_LANGS:
+            self.shown += f"\n\n{code}\n\n"
+        elif code.strip():
             self.blocks.append({"lang": self._lang, "code": code})
         self._in_code, self._header, self._lang, self._code = False, False, "", ""
 
     def feed(self, text: str) -> str:
         """Ajoute un morceau du flux ; renvoie la partie à prononcer."""
         # Accents graves isolés (`ls`) : inutiles et parfois lus par la synthèse
-        kept = self._feed(text)
-        self.shown += kept
-        return kept.replace("`", "")
+        return self._feed(text).replace("`", "")
 
     def _feed(self, text: str) -> str:
         buffer, self._pending, spoken = self._pending + text, "", ""
@@ -88,8 +91,10 @@ class FenceFilter:
                 index = buffer.find(FENCE)
                 if index < 0:
                     kept, self._pending = self._split_tail(buffer)
+                    self.shown += kept
                     return spoken + kept
                 spoken += buffer[:index]
+                self.shown += buffer[:index]
                 buffer = buffer[index + len(FENCE) :]
                 self._in_code, self._header = True, True
                 continue
@@ -124,11 +129,11 @@ class FenceFilter:
 
 
 async def filter_sse(
-    chunks: AsyncIterator[bytes], on_blocks: Callable[[list[dict], str], None]
+    chunks: AsyncIterator[bytes], on_blocks: Callable[[list[dict], str, str], None]
 ) -> AsyncIterator[bytes]:
     """Flux `chat.completion.chunk` : retire les blocs de code du contenu prononcé.
 
-    Les blocs et le texte à afficher sont remis à `on_blocks` dès la fin de réponse (`finish_reason`), avant
+    Les blocs, le texte à afficher et le texte prononcé sont remis à `on_blocks` dès la fin de réponse (`finish_reason`), avant
     d'envoyer ce dernier morceau : le moteur vocal ferme la connexion aussitôt, et le
     générateur ne reprendrait pas après.
     """
@@ -142,7 +147,7 @@ async def filter_sse(
         if not delivered:
             delivered = True
             remember(spoken, full)
-            on_blocks(fences.blocks, fences.shown)
+            on_blocks(fences.blocks, fences.shown, spoken)
 
     async for chunk in chunks:
         pending += chunk
