@@ -3,7 +3,9 @@
 Le LLM écrit le code dans un bloc Markdown (```langage … ```) et l'explique en phrases.
 Sur le chemin de la voix, `FenceFilter` retire ces blocs du texte envoyé à la synthèse,
 au fil du flux (un délimiteur peut arriver coupé entre deux morceaux), et les garde pour
-que l'interface les affiche sous la réponse.
+que l'interface les affiche sous la réponse. Le texte à afficher (`shown` : Markdown
+d'origine sans les blocs) est remis avec eux : le moteur vocal retire le Markdown et les
+retours à la ligne de la transcription.
 """
 
 import json
@@ -51,6 +53,8 @@ def restore(messages: list[dict]) -> list[dict]:
 class FenceFilter:
     def __init__(self) -> None:
         self.blocks: list[dict] = []
+        # Texte à afficher : réponse sans les blocs de code, accents graves gardés
+        self.shown = ""
         self._pending = ""
         self._in_code = False
         self._header = False
@@ -73,7 +77,9 @@ class FenceFilter:
     def feed(self, text: str) -> str:
         """Ajoute un morceau du flux ; renvoie la partie à prononcer."""
         # Accents graves isolés (`ls`) : inutiles et parfois lus par la synthèse
-        return self._feed(text).replace("`", "")
+        kept = self._feed(text)
+        self.shown += kept
+        return kept.replace("`", "")
 
     def _feed(self, text: str) -> str:
         buffer, self._pending, spoken = self._pending + text, "", ""
@@ -113,15 +119,16 @@ class FenceFilter:
             self._code += rest if not self._header else ""
             self._close()
             return ""
+        self.shown += rest
         return rest.replace("`", "")
 
 
 async def filter_sse(
-    chunks: AsyncIterator[bytes], on_blocks: Callable[[list[dict]], None]
+    chunks: AsyncIterator[bytes], on_blocks: Callable[[list[dict], str], None]
 ) -> AsyncIterator[bytes]:
     """Flux `chat.completion.chunk` : retire les blocs de code du contenu prononcé.
 
-    Les blocs sont remis à `on_blocks` dès la fin de réponse (`finish_reason`), avant
+    Les blocs et le texte à afficher sont remis à `on_blocks` dès la fin de réponse (`finish_reason`), avant
     d'envoyer ce dernier morceau : le moteur vocal ferme la connexion aussitôt, et le
     générateur ne reprendrait pas après.
     """
@@ -135,7 +142,7 @@ async def filter_sse(
         if not delivered:
             delivered = True
             remember(spoken, full)
-            on_blocks(fences.blocks)
+            on_blocks(fences.blocks, fences.shown)
 
     async for chunk in chunks:
         pending += chunk

@@ -147,39 +147,77 @@ test.describe("appel, demi-duplex et écrit pendant l'appel @mock @appel @lot3",
     await ui.hangUp();
   });
 
-  test("EC-4d : réponse d'appel en Markdown mise en forme", async ({
-    page,
-    ui,
-  }) => {
-    const realtime = await new RealtimeMock(page).install();
-    await ui.goto();
-    await ui.startCall();
-    await realtime.connectedSocket();
-    await expect.poll(() => ui.callState()).toBe("listening");
-    await ui.sendText("Compare Paris et Lyon");
-    await expect.poll(() => count(realtime, "response.create")).toBe(1);
-    const answer =
-      "## Comparaison\n\n**Paris** est plus grand.\n\n" +
-      "| Ville | Habitants |\n|---|---|\n| Paris | 2,1 M |\n| Lyon | 0,5 M |";
-    realtime.send({ type: "response.created", response: { id: "r2" } });
-    realtime.send({
-      type: "response.output_audio_transcript.delta",
-      item_id: "a2",
-      delta: answer,
+  // Réponse écrite en Markdown par le modèle ; le moteur vocal retire le Markdown et les
+  // retours à la ligne de la transcription, le routeur garde le texte écrit (turn/last)
+  const MARKDOWN =
+    "## Comparaison\n\n**Paris** est plus grand.\n\n" +
+    "| Ville | Habitants |\n|---|---|\n| Paris | 2,1 M |\n| Lyon | 0,5 M |";
+  const SPOKEN =
+    "Comparaison Paris est plus grand. | Ville | Habitants | |---|---| " +
+    "| Paris | 2,1 M | | Lyon | 0,5 M |";
+
+  async function markdownReply(page: Page) {
+    await new MockApi(page)
+      .on(/^GET \/api\/turn\/last$/, (route) =>
+        route.fulfill({
+          json: {
+            at: Date.now() / 1000 + 60,
+            projects: [],
+            sources: [],
+            text: MARKDOWN,
+          },
+        }),
+      )
+      .install();
+  }
+
+  for (const { id, title, transcript, rendered } of [
+    {
+      id: "EC-4d",
+      title: "réponse d'appel dite en entier, Markdown du modèle mis en forme",
+      transcript: SPOKEN,
+      rendered: true,
+    },
+    {
+      id: "EC-4e",
+      title: "réponse d'appel coupée, transcription gardée",
+      transcript: "Comparaison Paris est plus grand.",
+      rendered: false,
+    },
+  ])
+    test(`${id} : ${title}`, async ({ page, ui }) => {
+      await markdownReply(page);
+      const realtime = await new RealtimeMock(page).install();
+      await ui.goto();
+      await ui.startCall();
+      await realtime.connectedSocket();
+      await expect.poll(() => ui.callState()).toBe("listening");
+      await ui.sendText("Compare Paris et Lyon");
+      await expect.poll(() => count(realtime, "response.create")).toBe(1);
+      realtime.send({ type: "response.created", response: { id: "r2" } });
+      realtime.send({
+        type: "response.output_audio_transcript.delta",
+        item_id: "a2",
+        delta: transcript,
+      });
+      realtime.send({
+        type: "response.output_audio_transcript.done",
+        item_id: "a2",
+        transcript,
+      });
+      const line = page.locator('[data-item="a2"]');
+      await expect(line).toHaveClass(/line--rich/);
+      if (rendered) {
+        await expect(line.locator("h2")).toHaveText("Comparaison");
+        await expect(line.locator("strong")).toHaveText("Paris");
+        await expect(line.locator("table td")).toHaveCount(4);
+        await expect(line).not.toContainText("**");
+      } else {
+        await expect(line).toContainText("Comparaison Paris est plus grand.");
+        await expect(line.locator("table")).toHaveCount(0);
+      }
+      await ui.hangUp();
     });
-    realtime.send({
-      type: "response.output_audio_transcript.done",
-      item_id: "a2",
-      transcript: answer,
-    });
-    const line = page.locator('[data-item="a2"]');
-    await expect(line).toHaveClass(/line--rich/);
-    await expect(line.locator("h2")).toHaveText("Comparaison");
-    await expect(line.locator("strong")).toHaveText("Paris");
-    await expect(line.locator("table td")).toHaveCount(4);
-    await expect(line).not.toContainText("**");
-    await ui.hangUp();
-  });
 
   test("EC-4c : ajout au contexte pendant l'appel, sans relance", async ({
     page,

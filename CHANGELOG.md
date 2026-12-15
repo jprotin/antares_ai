@@ -99,6 +99,15 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
 ### Corrigé
 
+- Conversation pendant un appel, en vrai : le correctif précédent ne suffisait pas, le
+  moteur vocal retire le Markdown et les retours à la ligne de la transcription avant
+  de l'envoyer. Le routeur garde désormais le texte écrit par le modèle (sans les blocs
+  de code) dans `/api/turn/last`, et l'interface l'affiche à la place de la
+  transcription quand la réponse a été dite en entier ; coupée par l'utilisateur, la
+  réponse garde sa transcription (rien d'affiché qui n'ait été dit).
+- Routeur : les bascules d'un LiteLLM sont coupées (`disable_fallbacks`) ; le hub
+  avv-local-hub redirigeait un modèle local en échec vers Claude sans qu'antares le voie.
+- Interface : DOMPurify 3.4.16 -> 3.5.1 (avis de sécurité, options non utilisées ici).
 - Conversation pendant un appel : les réponses s'affichaient en texte brut (`**`, `#`,
   tableaux) quand le modèle écrit du Markdown malgré la consigne orale (Qwen4). Elles
   passent désormais par le même rendu que l'écrit ; la voix, elle, ne lit toujours pas
