@@ -7,7 +7,7 @@ import { base64FromPcm, floatFromBase64Pcm } from "@/lib/pcm";
 import { instructionsFor, writtenInstructionsFor } from "@/lib/persona";
 import { callBlocked } from "@/lib/voicePower";
 import { readChatStream } from "@/lib/sse";
-import { fencedCode, lastTurn } from "@/lib/turn";
+import { fencedCode, lastTurn, saidInFull } from "@/lib/turn";
 import { watchSearch } from "@/engines/net/netMonitor";
 import { STATUS_TEXT, type CallState } from "@/state/slices/call";
 import { recentHistory } from "@/state/slices/conversation";
@@ -335,6 +335,15 @@ export class CallEngine {
       if (turn.skipped?.length)
         annotate(lineId, `non lu : ${turn.skipped.join(", ")}`);
       const line = this.state.lines.find((l) => l.id === lineId);
+      // Appel : le moteur vocal a retiré le Markdown de la transcription (titres,
+      // tableaux, retours à la ligne) ; la réponse dite en entier reprend le texte écrit
+      if (
+        !written &&
+        line &&
+        turn.text &&
+        saidInFull(line.text, turn.said || turn.text)
+      )
+        patchLine(lineId, { text: turn.text, rich: true });
       if (written && turn.sources.length && line?.rich)
         patchLine(lineId, {
           refs: turn.sources.map((source) => source.replace("/", " · ")),

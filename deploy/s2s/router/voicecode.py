@@ -3,7 +3,9 @@
 Le LLM écrit le code dans un bloc Markdown (```langage … ```) et l'explique en phrases.
 Sur le chemin de la voix, `FenceFilter` retire ces blocs du texte envoyé à la synthèse,
 au fil du flux (un délimiteur peut arriver coupé entre deux morceaux), et les garde pour
-que l'interface les affiche sous la réponse.
+que l'interface les affiche sous la réponse. Le texte à afficher (`shown` : Markdown
+d'origine sans les blocs) est remis avec eux : le moteur vocal retire le Markdown et les
+retours à la ligne de la transcription.
 """
 
 import json
@@ -12,6 +14,9 @@ from collections import OrderedDict
 from collections.abc import AsyncIterator, Callable
 
 FENCE = "```"
+# Bloc de Markdown (tableau, liste) : le modèle y range ce qu'il veut montrer sans le
+# dire ; hors de la voix comme le code, mais affiché à sa place dans la réponse
+MARKDOWN_LANGS = {"markdown", "md"}
 # Réponses vocales récentes : texte prononcé -> texte complet (avec le code)
 MEMORY_SIZE = 64
 _spoken_to_full: OrderedDict[str, str] = OrderedDict()
@@ -51,6 +56,8 @@ def restore(messages: list[dict]) -> list[dict]:
 class FenceFilter:
     def __init__(self) -> None:
         self.blocks: list[dict] = []
+        # Texte à afficher : réponse sans les blocs de code, accents graves gardés
+        self.shown = ""
         self._pending = ""
         self._in_code = False
         self._header = False
@@ -66,7 +73,9 @@ class FenceFilter:
 
     def _close(self) -> None:
         code = self._code.strip("\n")
-        if code.strip():
+        if code.strip() and self._lang in MARKDOWN_LANGS:
+            self.shown += f"\n\n{code}\n\n"
+        elif code.strip():
             self.blocks.append({"lang": self._lang, "code": code})
         self._in_code, self._header, self._lang, self._code = False, False, "", ""
 
@@ -82,8 +91,10 @@ class FenceFilter:
                 index = buffer.find(FENCE)
                 if index < 0:
                     kept, self._pending = self._split_tail(buffer)
+                    self.shown += kept
                     return spoken + kept
                 spoken += buffer[:index]
+                self.shown += buffer[:index]
                 buffer = buffer[index + len(FENCE) :]
                 self._in_code, self._header = True, True
                 continue
@@ -113,15 +124,16 @@ class FenceFilter:
             self._code += rest if not self._header else ""
             self._close()
             return ""
+        self.shown += rest
         return rest.replace("`", "")
 
 
 async def filter_sse(
-    chunks: AsyncIterator[bytes], on_blocks: Callable[[list[dict]], None]
+    chunks: AsyncIterator[bytes], on_blocks: Callable[[list[dict], str, str], None]
 ) -> AsyncIterator[bytes]:
     """Flux `chat.completion.chunk` : retire les blocs de code du contenu prononcé.
 
-    Les blocs sont remis à `on_blocks` dès la fin de réponse (`finish_reason`), avant
+    Les blocs, le texte à afficher et le texte prononcé sont remis à `on_blocks` dès la fin de réponse (`finish_reason`), avant
     d'envoyer ce dernier morceau : le moteur vocal ferme la connexion aussitôt, et le
     générateur ne reprendrait pas après.
     """
@@ -135,7 +147,7 @@ async def filter_sse(
         if not delivered:
             delivered = True
             remember(spoken, full)
-            on_blocks(fences.blocks)
+            on_blocks(fences.blocks, fences.shown, spoken)
 
     async for chunk in chunks:
         pending += chunk

@@ -152,7 +152,7 @@ async def stream_reply(
     full, answer = answer, fences.feed(answer) + fences.flush()
     voicecode.remember(answer, full)
     if on_blocks:
-        on_blocks(fences.blocks)
+        on_blocks(fences.blocks, fences.shown, answer)
     for sentence in re.split(r"(?<=[.!?…])\s+", answer):
         if sentence:
             yield _chunk(model, sentence + " ")

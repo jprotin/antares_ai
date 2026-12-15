@@ -17,7 +17,7 @@ import {
 } from "@/engines/realtime/protocol";
 import { modelLabel, projectLabel } from "@/lib/labels";
 import { filter } from "@/features/pickers/filter";
-import { fencedCode, lastTurn } from "@/lib/turn";
+import { fencedCode, lastTurn, saidInFull } from "@/lib/turn";
 import { isAnyDialogOpen } from "@/state/slices/ui";
 import { createAppStore } from "@/state/store";
 
@@ -127,6 +127,19 @@ describe("libellés et protocole", () => {
   test("test_projectLabel_vide", () => {
     expect(projectLabel("")).toBe("aucun (projet cité par son nom)");
     expect(projectLabel("sandbox")).toBe("sandbox");
+  });
+
+  test("test_saidInFull_transcription_sans_markdown", () => {
+    const written =
+      "## Bilan\n\n**Élevé** : 12 %.\n\n| A | B |\n|---|---|\n| 1 | 2 |";
+    expect(
+      saidInFull("Bilan Élevé : 12 %. | A | B | |---|---| | 1 | 2 |", written),
+    ).toBe(true);
+    // Accents et symboles retirés par la synthèse : seules les lettres comptent
+    expect(saidInFull("Bilan Eleve 12 A B 1 2", written)).toBe(true);
+    // Réponse coupée : transcription trop courte
+    expect(saidInFull("Bilan", written)).toBe(false);
+    expect(saidInFull("Bonjour", "")).toBe(false);
   });
 
   test("test_fencedCode_mots_cles_en_dernier", () => {

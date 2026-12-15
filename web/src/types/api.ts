@@ -82,6 +82,10 @@ export type Turn = {
   skipped?: string[];
   code?: { lang: string; code: string }[];
   web?: TurnWeb;
+  // Réponse vocale telle qu'écrite par le modèle (Markdown, sans les blocs de code)
+  text?: string;
+  // Partie envoyée à la voix (sans code ni bloc Markdown), comparée à la transcription
+  said?: string;
 };
 
 export type AttachedDocument = {

@@ -1,6 +1,6 @@
 # 0017 — Schémas des réponses : JSON du modèle dessiné par Cytoscape.js
 
-- **Status** : proposed (en attente des retours visuels)
+- **Status** : accepted (retours visuels validés par l'utilisateur le 2026-12-15)
 - **Date** : 2026-12-14
 - **Auteur(s)** : jprotin
 - **Tags** : interface, schémas, modèle
@@ -77,7 +77,7 @@ se trompe souvent de syntaxe, interface hors ligne.
 1. Consignes du routeur et tests (`test_visuals.py`).
 2. Lecture, découpage et dessin (`lib/schema.ts`, `lib/blocks.ts`, `SchemaView`,
    `schemaRenderer`), tests unitaires et Playwright sous la CSP (`schemas.spec.ts`).
-3. Retours visuels de l'utilisateur, puis statut « accepted ».
+3. Retours visuels de l'utilisateur, puis statut « accepted » (fait le 2026-12-15).
 
 ## Liens
 
