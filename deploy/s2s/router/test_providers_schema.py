@@ -18,10 +18,13 @@ def run(kind: str, handler, **kwargs) -> tuple[str, list[dict]]:
     bodies: list[dict] = []
 
     def record(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET":
+            return httpx.Response(404)  # /model/info : pas un LiteLLM
         bodies.append(json.loads(request.content))
         return handler(request, len(bodies))
 
-    provider = SimpleNamespace(type=kind, cut_reasoning=False)
+    providers.invalidate()
+    provider = SimpleNamespace(type=kind, url="http://fournisseur", cut_reasoning=False)
     fake = httpx.AsyncClient(
         base_url="http://fournisseur", transport=httpx.MockTransport(record)
     )

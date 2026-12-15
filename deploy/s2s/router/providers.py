@@ -8,6 +8,8 @@
   {url}/model/info`) quand il répond, sinon au nom.
 - Un modèle Claude servi par un fournisseur (proxy LiteLLM devant le pont Claude) n'est
   jamais « local », quel que soit le drapeau du fournisseur : il passe par Internet.
+- Bascules d'un proxy LiteLLM coupées à chaque appel (`disable_fallbacks`) : un hub peut
+  rediriger un modèle local en échec vers Claude sans qu'antares le voie.
 
 Nom d'un modèle : `<fournisseur>/<modèle>` (ex. `ollama/gemma4:e4b`,
 `litellm/gpt-4o`). Un nom sans fournisseur connu désigne le fournisseur `ollama`
@@ -40,6 +42,8 @@ NO_REASONING = {
 logger = logging.getLogger("router.providers")
 _clients: dict[tuple[str, str], httpx.AsyncClient] = {}
 _cache: tuple[float, list[dict], dict] = (0.0, [], {})
+# Fournisseur OpenAI-compatible reconnu comme LiteLLM (`/model/info`), par adresse
+_litellm: dict[str, bool] = {}
 
 
 def client(provider: Provider) -> httpx.AsyncClient:
@@ -130,8 +134,12 @@ async def _litellm_modes(provider: Provider) -> dict[str, str]:
         response = await client(provider).get("/model/info", timeout=DISCOVERY_TIMEOUT)
         response.raise_for_status()
         data = response.json().get("data", [])
+    except httpx.TransportError:
+        return {}  # injoignable : nature du fournisseur inconnue, rien de retenu
     except (httpx.HTTPError, ValueError, AttributeError):
+        _litellm[provider.url] = False
         return {}
+    _litellm[provider.url] = isinstance(data, list)
     modes = {}
     for entry in data if isinstance(data, list) else []:
         info = entry.get("model_info") if isinstance(entry, dict) else None
@@ -212,6 +220,18 @@ def status() -> dict:
 def invalidate() -> None:
     global _cache
     _cache = (0.0, [], {})
+    _litellm.clear()
+
+
+async def no_fallbacks(provider: Provider) -> dict:
+    """`disable_fallbacks` pour un LiteLLM : sa bascule vers un autre modèle (Claude
+    sur avv-local-hub) ferait sortir la conversation sans qu'antares le sache. Rien pour
+    une autre API, qui pourrait refuser ce paramètre inconnu."""
+    if provider.type == "ollama":
+        return {}
+    if provider.url not in _litellm:
+        await _litellm_modes(provider)
+    return {"disable_fallbacks": True} if _litellm.get(provider.url) else {}
 
 
 # --- Appels ------------------------------------------------------------------------------
@@ -255,6 +275,7 @@ async def complete(
         )
         return response.json().get("message", {}).get("content", "")
     body = {"model": model, "messages": messages, "stream": False}
+    body.update(await no_fallbacks(provider))
     if provider.cut_reasoning:
         body.update(NO_REASONING)
     if json_mode:
@@ -313,6 +334,7 @@ async def open_stream(
         )
     body = {k: v for k, v in payload.items() if k not in OLLAMA_ONLY and k != "model"}
     body.update(model=model, stream=True)
+    body.update(await no_fallbacks(provider))
     if provider.cut_reasoning:
         body.update(NO_REASONING)
     return await http.send(
@@ -378,6 +400,7 @@ async def first_token(provider: Provider, model: str) -> dict:
         "max_tokens": 400,
     }
     path = "/v1/chat/completions" if provider.type == "ollama" else "/chat/completions"
+    payload.update(await no_fallbacks(provider))
     if provider.type == "ollama" or provider.cut_reasoning:
         payload.update(
             NO_REASONING if provider.type != "ollama" else {"reasoning_effort": "none"}
